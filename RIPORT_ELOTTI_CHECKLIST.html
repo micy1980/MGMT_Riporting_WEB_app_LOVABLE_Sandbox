@@ -817,7 +817,7 @@
       <h2>10. Admin És Rendszerbiztonság - Riport Előtti Blokkoló Kör</h2>
       <div class="section-body">
         <div class="decision">
-          <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek.
+          <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek. A következő kör fókusza: jogosultsági mátrix, naplózás keményítése, SMTP/email, session-security finomhangolás és 2FA-kompatibilis struktúra.
         </div>
         <table class="checklist">
           <thead>
@@ -873,21 +873,51 @@
             </tr>
             <tr>
               <td><input type="checkbox"></td>
-              <td><span class="tag p1">P1</span></td>
+              <td><span class="tag p0">P0</span></td>
               <td>Jogosultság</td>
-              <td>Jogosultsági mátrix előkészítése cég, modul és művelet szinten: megtekintés, import, validálás, aktiválás, módosítás, törlés, export, admin.</td>
+              <td>Jogosultsági mátrix külön Admin ablakban. Modul + művelet szinten kezelje: megtekintés, import, validálás, aktiválás, módosítás, törlés, export, admin és restore jogosultság.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Cégszintű jogosultság</td>
+              <td>User-cég hozzárendelés: melyik felhasználó melyik céget láthatja és kezelheti. A cégváltó, lista API-k, import, riport és admin műveletek is ezt vegyék figyelembe.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Jogosultság backend</td>
+              <td>Jogosultság ellenőrzése backend oldalon is kötelező, nem elég menügombot elrejteni. SA ne tudja kizárni saját magát, és a globális lenkei.peter tartalék SA továbbra se jelenjen meg normál userként.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>
               <td><span class="tag p1">P1</span></td>
               <td>SMTP</td>
-              <td>Email/SMTP beállítás külön admin ablakban: host, port, TLS/SSL, user, jelszó, feladó, teszt email.</td>
+              <td>Email/SMTP beállítás külön admin ablakban: host, port, TLS/SSL, user, jelszó, feladó, teszt email. A teszt eredménye legyen egyértelmű, és naplózódjon admin/audit eseményként.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>
               <td><span class="tag p1">P1</span></td>
+              <td>Email értesítések</td>
+              <td>Későbbi automatikus értesítési pontok előkészítése: backup hiba, lockolt user, restore esemény, kritikus import hiba és biztonsági riasztás.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
               <td>Naplózás</td>
-              <td>Security/admin audit keményítése: login hiba, lock/unlock, session revoke, user/cég/beállítás módosítás, naplótörlés naplózása.</td>
+              <td>Security/admin audit keményítése: user, cég, törzsadat és beállítás változásoknál régi érték -> új érték mentése. Login hiba, lock/unlock, session revoke, restore, jogosultság módosítás és naplótörlés külön audit/security esemény legyen.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Napló szűrés</td>
+              <td>Napló szűrés tovább finomítása: wildcard, ékezetfüggetlen keresés, minden oszlop, stabil fókusz, szűrt törlésnél pontosan a látható/szűrt halmaz kezelése.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Session beállítások</td>
+              <td>Automatikus kijelentkezési idő, inaktív session kezelés, invalid login limit, zárolási idő és automatikus feloldás legyen összekötve a Beállításokban megadott értékekkel és az aktív session listával.</td>
             </tr>
             <tr>
               <td><input type="checkbox" checked></td>
@@ -899,7 +929,7 @@
               <td><input type="checkbox"></td>
               <td><span class="tag p2">P2</span></td>
               <td>2FA</td>
-              <td>TOTP alapú 2FA előkészítése, SA/Admin kötelező mód, recovery kód, 2FA reset adminból, tartalék SA külön kezelése és naplózása.</td>
+              <td>TOTP alapú 2FA előkészítése úgy, hogy később ne kelljen szétszedni az auth/session struktúrát: SA/Admin kötelező mód, recovery kód, 2FA reset adminból, tartalék SA külön kezelése és naplózása.</td>
             </tr>
           </tbody>
         </table>
@@ -1074,7 +1104,7 @@
             <li>Backup / restore későbbi finomítás: opcionális mappa megnyitás, titkosított backup és email riasztás.</li>
             <li>Évváltás folyamata.</li>
             <li>Windows szolgáltatás vagy egykattintásos indító.</li>
-            <li>Jogosultsági mátrix cégszintű jogosultságokkal.</li>
+            <li>Jogosultsági mátrix riport utáni finomhangolása, ha a riport jogosultságokhoz további részletszabály kell.</li>
           </ul>
         </div>
       </div>
