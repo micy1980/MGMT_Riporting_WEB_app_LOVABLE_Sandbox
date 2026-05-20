@@ -187,6 +187,10 @@ const {
   fmtFx,
   isoDate,
   table,
+  resizableTh,
+  applyColumnOrder,
+  colGroup,
+  fixedTableStyle,
   can,
   pageHead,
   contextQuery,
@@ -464,6 +468,29 @@ async function openValidationRulesWindow() {
     const label = { ERROR: 'Hiba', WARNING: 'Figyelmeztetés', INFO: 'Információ' }[severity] || severity;
     return `<option value="${esc(severity)}" ${selected === severity ? 'selected' : ''}>${esc(label)}</option>`;
   }).join('');
+  const validationScope = 'validation-rules';
+  const baseColumns = [
+    {
+      key: 'enabled',
+      label: 'Aktív',
+      width: 72,
+      className: 'center checkbox-cell',
+      render: (field) => `<input type="checkbox" data-validation-rule-enabled ${field.enabled ? 'checked' : ''}>`,
+    },
+    {
+      key: 'field',
+      label: 'Mező',
+      width: 330,
+      render: (field) => `<strong>${esc(field.label)}</strong>`,
+    },
+    {
+      key: 'severity',
+      label: 'Szint',
+      width: 160,
+      render: (field) => `<select data-validation-rule-severity>${severityOptions(field.severity)}</select>`,
+    },
+  ];
+  const columns = applyColumnOrder(validationScope, baseColumns);
   const sections = Object.entries(data.scopes || {}).map(([scope, scopeData]) => `
     <section class="panel flat-panel validation-rule-section">
       <div class="panel-title">
@@ -471,19 +498,13 @@ async function openValidationRulesWindow() {
         <span class="muted">${esc(scopeData.description || '')}</span>
       </div>
       <div class="table-wrap">
-        <table class="mgm-data-table compact-grid">
-          <thead>
-            <tr><th>Aktív</th><th>Mező</th><th>Szint</th></tr>
-          </thead>
+        <table class="mgm-data-table stable-edit-table validation-rules-table" data-column-scope="${validationScope}" ${fixedTableStyle(columns, validationScope)}>
+          ${colGroup(columns, validationScope)}
+          <thead><tr>${columns.map((column) => resizableTh(column.label, column.className || '', { scope: validationScope, key: column.key, width: column.width, reorder: true })).join('')}</tr></thead>
           <tbody>
             ${(scopeData.fields || []).map((field) => `
               <tr data-validation-rule-row data-scope="${esc(scope)}" data-field-key="${esc(field.key)}">
-                <td class="center"><input type="checkbox" data-validation-rule-enabled ${field.enabled ? 'checked' : ''}></td>
-                <td>
-                  <strong>${esc(field.label)}</strong>
-                  <div class="muted">${esc(field.key)}</div>
-                </td>
-                <td><select data-validation-rule-severity>${severityOptions(field.severity)}</select></td>
+                ${columns.map((column) => `<td class="${esc(column.className || '')}">${column.render(field)}</td>`).join('')}
               </tr>
             `).join('')}
           </tbody>

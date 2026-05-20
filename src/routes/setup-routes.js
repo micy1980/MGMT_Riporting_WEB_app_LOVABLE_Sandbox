@@ -87,10 +87,14 @@ function saveUiLabels(labels, username) {
       updated_at = excluded.updated_at,
       updated_by = excluded.updated_by
   `);
-  const tx = db.transaction(() => {
+  db.exec('BEGIN');
+  try {
     rows.forEach((row) => stmt.run(row.module, row.menu, row.labelKey, row.hu, row.en, row.active, now, username || ''));
-  });
-  tx();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
   return listUiLabels();
 }
 

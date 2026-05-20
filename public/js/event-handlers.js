@@ -133,15 +133,34 @@ async function refreshAdminSurface(source, fallback) {
   await refreshSurface(source, surfacePageFor(source, fallback));
 }
 
-function setSettingsTabs({ general } = {}) {
+function setSettingsTabs({ main, general, accounts } = {}) {
+  if (main) {
+    state.settingsMainTab = main;
+    localStorage.setItem('mgmSettingsMainTab', main);
+  }
   if (general) {
+    state.settingsMainTab = 'general';
     state.settingsGeneralTab = general;
+    localStorage.setItem('mgmSettingsMainTab', 'general');
     localStorage.setItem('mgmSettingsGeneralTab', general);
+  }
+  if (accounts) {
+    state.settingsMainTab = 'accounts';
+    state.settingsAccountsTab = accounts;
+    localStorage.setItem('mgmSettingsMainTab', 'accounts');
+    localStorage.setItem('mgmSettingsAccountsTab', accounts);
   }
 }
 
 function settingsAliasForPage(page) {
-  return page === 'settings' ? { general: state.settingsGeneralTab || 'system' } : null;
+  const aliases = {
+    settings: { main: state.settingsMainTab || 'general' },
+    companies: { main: 'companies' },
+    users: { accounts: 'users' },
+    sessions: { accounts: 'sessions' },
+    profile: { accounts: 'profile' },
+  };
+  return aliases[page] || null;
 }
 
 function collectUiLabels(form = document) {
@@ -475,6 +494,24 @@ document.addEventListener('submit', async (event) => {
         await refreshOpenPageWindows();
         setMessage('#settingsMessage', 'Beállítások mentve.', true);
         break;
+      case 'ui-labels-save': {
+        const result = await api('/api/ui-labels', {
+          method: 'POST',
+          body: JSON.stringify({
+            settings: {
+              uiLanguage: form.querySelector('[name="ui_language"]')?.value || 'hu',
+              uiTheme: form.querySelector('[name="ui_theme"]')?.value || 'light',
+            },
+            labels: collectUiLabels(form),
+          }),
+        });
+        window.__uiLabels = result.labels || [];
+        await bootstrap();
+        refreshChrome();
+        await refreshSurface(form, 'settings');
+        setMessage('#uiLabelsMessage', 'Címkék és megjelenítési beállítások mentve.', true);
+        break;
+      }
       case 'backup-settings-save': {
         const payload = {
           ...data,
@@ -610,6 +647,7 @@ document.addEventListener('submit', async (event) => {
       'user-create': '#userMessage',
       'user-update': '#userMessage',
       'settings-save': '#settingsMessage',
+      'ui-labels-save': '#uiLabelsMessage',
       'backup-settings-save': '#backupMessage',
       'license-generate': '#licenseGenerateMessage',
       'license-activate': '#licenseActivateMessage',
@@ -753,9 +791,23 @@ document.addEventListener('click', async (event) => {
     }
     if (action === 'settings-tab') {
       const button = event.target.closest('[data-action="settings-tab"]');
-      const sub = button?.dataset.settingsSub || button?.dataset.settingsTab;
-      setSettingsTabs({ general: sub });
+      const tab = button?.dataset.settingsTab;
+      const level = button?.dataset.settingsLevel || 'general';
+      if (level === 'main') setSettingsTabs({ main: tab });
+      else if (level === 'accounts') setSettingsTabs({ accounts: tab });
+      else setSettingsTabs({ general: tab });
       await refreshSurface(button, 'settings');
+      return;
+    }
+    if (action === 'export-ui-labels') {
+      const form = event.target.closest('form') || document.querySelector('[data-form="ui-labels-save"]');
+      const rows = uiLabelExportRows(form ? collectUiLabels(form) : (window.__uiLabels || []));
+      if (!rows.length) {
+        setMessage('#uiLabelsMessage', 'Nincs exportálható címke.');
+        return;
+      }
+      (xlsxDownload || csvDownload)('mgm_ui_cimkek.xlsx', rows);
+      setMessage('#uiLabelsMessage', `Exportálva: ${fmt(rows.length)} címke.`, true);
       return;
     }
     if (action === 'toggle-sidebar') {
@@ -1720,6 +1772,29 @@ document.addEventListener('change', async (event) => {
       const sectionType = section.dataset.backupScheduleSection;
       section.style.display = sectionType === type ? '' : 'none';
     });
+    return;
+  }
+
+  const uiLabelImportFile = event.target.closest('[data-ui-label-import-file]');
+  if (uiLabelImportFile) {
+    const file = uiLabelImportFile.files?.[0];
+    if (!file) return;
+    try {
+      const payload = await readImportFile(file);
+      const result = await api('/api/ui-labels/import', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      window.__uiLabels = result.labels || [];
+      await bootstrap();
+      refreshChrome();
+      await refreshSurface(uiLabelImportFile, 'settings');
+      setMessage('#uiLabelsMessage', `Importálva: ${fmt(result.imported || 0)} címke.`, true);
+    } catch (err) {
+      setMessage('#uiLabelsMessage', `Címke import sikertelen: ${err.message}`);
+    } finally {
+      uiLabelImportFile.value = '';
+    }
     return;
   }
 

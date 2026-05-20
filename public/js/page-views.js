@@ -8,6 +8,10 @@
       fmtFx,
       isoDate,
       table,
+      resizableTh,
+      applyColumnOrder,
+      colGroup,
+      fixedTableStyle,
       can,
       pageHead,
       contextQuery,
@@ -116,8 +120,39 @@ function settingsTabButton(label, tab, active, attrs = '') {
   return `<button type="button" class="settings-tab ${active ? 'active' : ''}" data-action="settings-tab" ${attrs} data-settings-tab="${esc(tab)}">${esc(label)}</button>`;
 }
 
-function settingsTabs(general) {
-  return '';
+function settingsTabs() {
+  const main = settingsMainTab();
+  const general = settingsGeneralTab();
+  const accounts = settingsAccountsTab();
+  const mainTabs = [
+    ['general', 'Általános'],
+    ['companies', 'Vállalatok'],
+    ['accounts', 'Fiókok'],
+  ];
+  const generalTabs = [
+    ['system', 'Rendszer'],
+    ['email', 'Email beállításai'],
+    ['masters', 'Törzsadatok'],
+    ['labels', 'Címkék és nyelv'],
+  ];
+  const accountTabs = [
+    ['profile', 'Saját profil'],
+    ['users', 'Felhasználók'],
+    ['sessions', 'Aktív sessionök'],
+    ['locked', 'Zárolt fiókok'],
+    ['logins', 'Login kísérletek'],
+  ];
+  const subTabs = main === 'general'
+    ? generalTabs.map(([tab, label]) => settingsTabButton(label, tab, general === tab, 'data-settings-level="general"')).join('')
+    : main === 'accounts'
+      ? accountTabs.map(([tab, label]) => settingsTabButton(label, tab, accounts === tab, 'data-settings-level="accounts"')).join('')
+      : '';
+  return `
+    <div class="settings-tabs">
+      ${mainTabs.map(([tab, label]) => settingsTabButton(label, tab, main === tab, 'data-settings-level="main"')).join('')}
+    </div>
+    ${subTabs ? `<div class="settings-subtabs">${subTabs}</div>` : ''}
+  `;
 }
 
 function settingsHero(title, subtitle) {
@@ -1004,7 +1039,9 @@ async function renderSettings() {
   const timeZoneOptions = timeZones
     .map((zone) => `<option value="${esc(zone.value)}" ${selected('time_timezone', zone.value, timeSettings.timezone || 'Europe/Budapest')}>${esc(zone.label)}</option>`)
     .join('');
+  const main = settingsMainTab();
   const general = settingsGeneralTab();
+  const accounts = settingsAccountsTab();
   const activeCompany = state.companies.find((company) => Number(company.id) === Number(state.settings.activeCompanyId));
   const logoPreview = activeCompany?.logoData
     ? `<img src="${esc(activeCompany.logoData)}" alt="">`
@@ -1168,6 +1205,15 @@ async function renderSettings() {
   if (general === 'labels') {
     const labelData = await api('/api/ui-labels');
     window.__uiLabels = labelData.labels || [];
+    const labelScope = 'ui-labels';
+    const labelColumns = applyColumnOrder(labelScope, [
+      { key: 'module', label: 'Modul', width: 160, render: (row) => `<input name="module" value="${esc(row.module || '')}">` },
+      { key: 'menu', label: 'Menü', width: 180, render: (row) => `<input name="menu" value="${esc(row.menu || '')}">` },
+      { key: 'labelKey', label: 'Kulcs', width: 230, render: (row) => `<input name="labelKey" value="${esc(row.labelKey || row.label_key || '')}">` },
+      { key: 'hu', label: 'Magyar címke', width: 260, render: (row) => `<input name="hu" value="${esc(row.hu || '')}">` },
+      { key: 'en', label: 'Angol címke', width: 260, render: (row) => `<input name="en" value="${esc(row.en || '')}">` },
+      { key: 'active', label: 'Aktív', width: 72, className: 'center checkbox-cell', render: (row) => `<input type="checkbox" name="active" value="1" ${row.active === 0 ? '' : 'checked'}>` },
+    ]);
     labelsBody = `
       ${settingsHero('Címkék és nyelv', 'Felületi címkék, magyar és angol szövegek, valamint megjelenítési mód kezelése.')}
       <section class="panel settings-card">
@@ -1193,26 +1239,13 @@ async function renderSettings() {
             <button type="submit">Mentés</button>
           </div>
           <div class="table-wrap labels-table-wrap">
-            <table class="mgm-data-table stable-edit-table labels-table" data-column-scope="ui-labels">
-              <thead>
-                <tr>
-                  <th>Modul</th>
-                  <th>Menü</th>
-                  <th>Kulcs</th>
-                  <th>Magyar címke</th>
-                  <th>Angol címke</th>
-                  <th>Aktív</th>
-                </tr>
-              </thead>
+            <table class="mgm-data-table stable-edit-table labels-table" data-column-scope="${labelScope}" ${fixedTableStyle(labelColumns, labelScope)}>
+              ${colGroup(labelColumns, labelScope)}
+              <thead><tr>${labelColumns.map((column) => resizableTh(column.label, column.className || '', { scope: labelScope, key: column.key, width: column.width, reorder: true })).join('')}</tr></thead>
               <tbody>
                 ${window.__uiLabels.map((row) => `
                   <tr data-ui-label-row data-label-id="${esc(row.id || '')}" data-label-key="${esc(row.labelKey || row.label_key || '')}">
-                    <td><input name="module" value="${esc(row.module || '')}"></td>
-                    <td><input name="menu" value="${esc(row.menu || '')}"></td>
-                    <td><input name="labelKey" value="${esc(row.labelKey || row.label_key || '')}"></td>
-                    <td><input name="hu" value="${esc(row.hu || '')}"></td>
-                    <td><input name="en" value="${esc(row.en || '')}"></td>
-                    <td class="checkbox-cell"><input type="checkbox" name="active" value="1" ${row.active === 0 ? '' : 'checked'}></td>
+                    ${labelColumns.map((column) => `<td class="${esc(column.className || '')}">${column.render(row)}</td>`).join('')}
                   </tr>
                 `).join('')}
               </tbody>
@@ -1224,14 +1257,22 @@ async function renderSettings() {
     `;
   }
   let body = '';
-  if (general === 'email') body = emailBody;
+  if (main === 'companies') {
+    body = await companiesBody();
+  } else if (main === 'accounts') {
+    if (accounts === 'users') body = await usersBody();
+    else if (accounts === 'sessions') body = await sessionsBody();
+    else if (accounts === 'locked') body = await usersBody({ lockedOnly: true });
+    else if (accounts === 'logins') body = await loginAttemptsBody();
+    else body = profileBody();
+  } else if (general === 'email') body = emailBody;
   else if (general === 'masters') body = mastersBody;
   else if (general === 'labels') body = labelsBody;
   else body = systemBody;
   content(`
     ${pageHead('Beállítások', 'Rendszer- és biztonsági beállítások.')}
     <div class="settings-shell">
-      ${settingsTabs(general)}
+      ${settingsTabs()}
       <div class="settings-content">${body}</div>
     </div>
   `);

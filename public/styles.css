@@ -1839,6 +1839,34 @@ label {
   box-shadow: none;
 }
 
+.validation-rule-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 10px;
+}
+
+.validation-rule-section {
+  margin-bottom: 0;
+}
+
+.validation-rule-section .panel-title {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #d0dbe5;
+}
+
+.validation-rules-table {
+  --grid-row-height: 26px;
+}
+
+.validation-rules-table strong {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
