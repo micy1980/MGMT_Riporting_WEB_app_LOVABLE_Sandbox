@@ -910,8 +910,9 @@
       <h2>11. Beállítások, Nyelv És Felület Egységesítés</h2>
       <div class="section-body">
         <div class="decision">
-          <strong>Döntés:</strong> a riport fejlesztése előtt az admin és beállítási felületeknek egységes szerkezetben, stabil táblázatokkal, magyar/angol címkerendszerrel és használható témaváltással kell működniük.
+          <strong>Döntés:</strong> a riport fejlesztése előtt az admin és beállítási felületeknek egységes szerkezetben, stabil táblázatokkal, magyar/angol címkerendszerrel és használható témaváltással kell működniük. A Beállítások ablakban csak valódi rendszerbeállítási fülek maradnak; a Cégek, Felhasználók és Munkamenetek külön admin ablakok.
         </div>
+        <p class="note"><strong>Frissítve: 2026-05-20.</strong> Lezárt commitok: <code>7164e21</code> admin táblák/címkék rendezése, <code>f10faf8</code> napló szűrés és validációs szabályok UX javítása.</p>
         <table class="checklist">
           <thead>
             <tr>
@@ -923,46 +924,52 @@
           </thead>
           <tbody>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Beállítások struktúra</td>
-              <td>A Beállítások ablak új szerkezete legyen tiszta: Általános, Vállalatok, Fiókok. Az Általános alatt Rendszer, Email beállításai és Törzsadatok; a Fiókok alatt Saját profil, Felhasználók, Aktív sessionök, Zárolt fiókok és Login kísérletek.</td>
+              <td>A Beállítások ablakból kikerültek a felesleges fő fülsávok. A Beállítások alatt Rendszer, Email beállításai, Törzsadatok, Címkék és nyelv maradt; a Cégek, Felhasználók és Munkamenetek külön admin ablakban nyílnak.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Beállítások UX</td>
               <td>A felesleges felső fülsávok kerüljenek ki a beállítások, vállalatok és felhasználók felületeiről ott, ahol már külön belső navigáció vagy ablakcím van. A kezdő ablakméret minden admin ablaknál akkora legyen, hogy az alap tartalom ne essen szét.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Vállalatok</td>
-              <td>A Vállalatok ablak kapjon normalizált méretet, rendezett gombelhelyezést, állítható oszlopszélességet, logo feltöltés/törlés logikát, valamint cégmódosítás és cégtörlés naplózást.</td>
+              <td>A Vállalatok ablak normalizált méretet, rendezett gombelhelyezést és állítható oszlopszélességet kapott. A logo feltöltés megmaradt; külön logo törlés vagy további cégmódosítási naplózás igény esetén külön feladatként kezelendő.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>
               <td><span class="tag p0">P0</span></td>
               <td>Fiókok</td>
-              <td>Felhasználók, aktív sessionök, zárolt fiókok és login kísérletek egységes táblázatos felületet kapjanak, állítható oszlopokkal, egységes badge-ekkel és admin műveletekkel.</td>
+              <td>Felhasználók és aktív sessionök egységes táblázatos felületet kaptak állítható oszlopokkal. Zárolt fiókok és login kísérletek külön áttekintése még ellenőrizendő/rendezendő.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Naplók</td>
-              <td>Naplókban minden oszlopra legyen szűrés. A látható naplók törlése megerősítéssel fusson, és maga a törlés is audit/security naplóba kerüljön.</td>
+              <td>Naplókban minden adat-oszlopra van fejléces szűrés, wildcard támogatással és ékezetfüggetlenebb kereséssel. A látható naplók törlése megerősítéssel fut, és maga a törlés is audit/security naplóba kerül.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Validációs szabályok</td>
-              <td>A validációs szabályok ablakban a checkbox méret és igazítás egyezzen a többi modullal. A mezőnév alatt ne jelenjen meg technikai kulcs, és a két táblában a Szint oszlop vizuálisan legyen egymáshoz igazítva.</td>
+              <td>A validációs szabályok ablakban nagyobb és középre igazított checkbox/select kontrollok vannak. A technikai kulcsok nem jelennek meg, és a két tábla Szint oszlopa vizuálisan egységesebb lett.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Címkerendszer</td>
+              <td>Elkészült a címke admin felület modul/menü bontással, zárolt kulccsal, szerkeszthető magyar/angol címkével és export/import funkcióval. Az alap címkekatalógus 182 elemre bővült.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>
               <td><span class="tag p0">P0</span></td>
-              <td>Címkerendszer</td>
-              <td>Legyen admin felület a rendszer összes UI címkéjéhez modulonként és menüpontonként. A magyar címke szerkeszthető legyen, mellé angol megfelelő tartozzon, és a címkék export/import funkcióval kezelhetők legyenek.</td>
+              <td>Címkerendszer audit</td>
+              <td>A teljes alkalmazásban még át kell nézni a hardcode-olt feliratokat, és a címkerendszerrel ténylegesen be kell kötni azokat a szövegeket is, amelyek most még csak katalógusban szerepelnek.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>
@@ -977,10 +984,10 @@
               <td>Nappali és éjszakai mód legyen választható. A témaváltás ne törje a táblázatokat, checkboxokat, státusz badge-eket, ablakfejléceket és alsó státuszsávot.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p1">P1</span></td>
               <td>Táblázatok</td>
-              <td>Minden menüben és admin ablakban legyen kézzel állítható oszlopszélesség. A táblázatok ne villogjanak, ne változzon sormagasság vagy oszlopszélesség szerkesztés közben, és a checkbox/státusz elemek közép-középre legyenek igazítva.</td>
+              <td>Központi oszlopszélesség-állítás került a táblázatokhoz, a régebbi kézzel épített admin/menü táblákra is automatikusan ráül. A checkbox/státusz igazítást és sormagasságot a validációs és admin táblákon külön is finomítottuk.</td>
             </tr>
           </tbody>
         </table>
