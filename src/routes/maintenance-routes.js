@@ -1,0 +1,448 @@
+const { ROLE_LEVEL } = require('../constants');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { db } = require('../db');
+const { randomId, hmac } = require('../security');
+const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
+const { requireAuth } = require('../services/auth-service');
+const { getSetting, setSetting, activeCompanyId } = require('../services/settings-service');
+const { logEvent, visibleLogRowsFor, canViewAllCompanyLogs } = require('../services/log-service');
+const { getLicense, parseLicense } = require('../services/license-service');
+const { TIME_ZONES, getTimeSettings, saveTimeSettings, syncTimeServer } = require('../services/time-service');
+const {
+  backupPathByName,
+  createBackup,
+  deleteBackup,
+  ensureBackupDirectory,
+  getBackupSettings,
+  listBackups,
+  scheduleRestoreFromBackup,
+  scheduleRestoreFromPath,
+  stageUploadedRestoreFile,
+  sqliteHeaderLooksValid,
+} = require('../services/backup-service');
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function todayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isDirectorySafe(targetPath) {
+  try {
+    return fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory();
+  } catch (_err) {
+    return false;
+  }
+}
+
+function selectNativeBackupDirectory(startPath = '') {
+  if (process.platform !== 'win32') {
+    throw httpError(400, 'NATIVE_PICKER_UNAVAILABLE', 'A natív mappaválasztó csak Windows környezetben érhető el.');
+  }
+  const fallback = getBackupSettings().backupDirectory || process.cwd();
+  const scriptPath = path.resolve(__dirname, '..', '..', 'scripts', 'pick-folder.ps1');
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-STA',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-File',
+        scriptPath,
+        '-StartPath',
+        String(startPath || fallback),
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 10 * 60 * 1000,
+        windowsHide: true,
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          reject(new Error(String(stderr || err.message || 'A natív mappaválasztó nem indítható.').trim()));
+          return;
+        }
+        resolve(String(stdout || '').trim());
+      },
+    );
+  });
+}
+
+function backupSettingChangeDetails(before, after) {
+  const labels = {
+    backupDirectory: 'Mentési útvonal',
+    backupLimit: 'Backup limit',
+    backupBeforeDestructive: 'Törlés előtti backup',
+    scheduleEnabled: 'Automatikus mentés',
+    scheduleType: 'Gyakoriság',
+    scheduleStartDate: 'Indítás dátuma',
+    scheduleTime: 'Indítás ideje',
+    scheduleDailyInterval: 'Napi ismétlés',
+    scheduleWeeklyInterval: 'Heti ismétlés',
+    scheduleWeekdays: 'Heti napok',
+    scheduleMonths: 'Hónapok',
+    scheduleMonthDays: 'Havi napok',
+  };
+  return Object.entries(labels)
+    .filter(([key]) => String(before[key] ?? '') !== String(after[key] ?? ''))
+    .map(([key, label]) => `${label}: ${before[key] ?? ''} -> ${after[key] ?? ''}`)
+    .join('; ') || 'Nincs változás.';
+}
+
+async function handleBackupRoutes({ req, res, url, method, route }) {
+  if (route === '/api/backups' && method === 'GET') {
+    requireAuth(req, 'ADMIN');
+    ok(res, {
+      rows: listBackups(),
+      settings: getBackupSettings(),
+    });
+    return true;
+  }
+
+  if (route === '/api/backups/settings' && method === 'POST') {
+    const user = requireAuth(req, 'ADMIN');
+    const body = await parseBody(req);
+    const before = getBackupSettings();
+    const allowed = [
+      'backup_directory',
+      'backup_limit',
+      'backup_before_destructive',
+      'backup_schedule_enabled',
+      'backup_schedule_type',
+      'backup_schedule_start_date',
+      'backup_schedule_time',
+      'backup_schedule_daily_interval',
+      'backup_schedule_weekly_interval',
+      'backup_schedule_weekdays',
+      'backup_schedule_months',
+      'backup_schedule_month_days',
+    ];
+    if (Object.prototype.hasOwnProperty.call(body, 'backup_directory')) {
+      body.backup_directory = ensureBackupDirectory(body.backup_directory);
+    }
+    allowed.forEach((key) => {
+      if (Object.prototype.hasOwnProperty.call(body, key)) setSetting(key, body[key]);
+    });
+    const settings = getBackupSettings();
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'backup', action: 'settings_update', details: backupSettingChangeDetails(before, settings) });
+    ok(res, { settings });
+    return true;
+  }
+
+  if (route === '/api/backups' && method === 'POST') {
+    const user = requireAuth(req, 'ADMIN');
+    const result = await createBackup('manual');
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'backup', action: 'create', details: `${result.file}${result.pruned.length ? `, retention törölte: ${result.pruned.join(', ')}` : ''}` });
+    ok(res, { file: result.file, pruned: result.pruned });
+    return true;
+  }
+
+  if (route === '/api/backups' && method === 'DELETE') {
+    const user = requireAuth(req, 'SA');
+    const body = await parseBody(req);
+    const fileName = String(required(body.name, 'name')).trim();
+    if (String(body.confirmName || '').trim() !== fileName) {
+      throw httpError(400, 'BACKUP_DELETE_CONFIRMATION_REQUIRED', 'A backup törléséhez a fájl nevét pontosan meg kell erősíteni.');
+    }
+    const result = deleteBackup(fileName, user.username);
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'backup',
+      action: 'delete',
+      details: `${result.file}; fájl törölve: ${result.deletedFile ? 'igen' : 'nem, csak előzmény'}`,
+    });
+    ok(res, result);
+    return true;
+  }
+
+  if (route === '/api/backups/select-directory' && method === 'POST') {
+    requireAuth(req, 'ADMIN');
+    const body = await parseBody(req);
+    const selectedPath = await selectNativeBackupDirectory(body.startPath || '');
+    if (!selectedPath) {
+      ok(res, { cancelled: true, path: '' });
+      return true;
+    }
+    if (!isDirectorySafe(selectedPath)) {
+      throw httpError(400, 'INVALID_DIRECTORY', 'A kiválasztott útvonal nem érvényes mappa.');
+    }
+    ok(res, { cancelled: false, path: selectedPath });
+    return true;
+  }
+
+  if (route === '/api/backups/download' && method === 'GET') {
+    requireAuth(req, 'ADMIN');
+    const fileName = String(url.searchParams.get('name') || '').trim();
+    const filePath = backupPathByName(fileName);
+    if (!filePath || !sqliteHeaderLooksValid(filePath)) {
+      throw httpError(400, 'INVALID_BACKUP', 'A backup fájl nem található vagy nem érvényes SQLite mentés.');
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': fs.statSync(filePath).size,
+      'Content-Disposition': `attachment; filename="${path.basename(fileName).replace(/"/g, '')}"`,
+      'Cache-Control': 'no-store',
+    });
+    fs.createReadStream(filePath).pipe(res);
+    return true;
+  }
+
+  if (route === '/api/backups/restore' && method === 'POST') {
+    const user = requireAuth(req, 'SA');
+    const body = await parseBody(req);
+    const fileName = String(required(body.name, 'name')).trim();
+    if (String(body.confirmName || '').trim() !== fileName) {
+      throw httpError(400, 'RESTORE_CONFIRMATION_REQUIRED', 'Restore előtt a backup fájl nevét pontosan meg kell erősíteni.');
+    }
+    const restorePath = backupPathByName(fileName);
+    if (!restorePath || !sqliteHeaderLooksValid(restorePath)) {
+      throw httpError(400, 'INVALID_BACKUP', 'A backup fájl nem található vagy nem érvényes SQLite mentés.');
+    }
+    const safety = await createBackup('pre_restore');
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'backup',
+      action: 'pre_restore_create',
+      details: safety.file,
+    });
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'backup',
+      action: 'restore',
+      details: `${fileName}; restore előtti mentés: ${safety.file}`,
+    });
+    ok(res, {
+      restoredFrom: fileName,
+      safetyBackup: safety.file,
+      restartRequired: true,
+      message: 'A restore elindult. A szerver automatikusan újraindul.',
+    });
+    scheduleRestoreFromBackup(fileName);
+    return true;
+  }
+
+  if (route === '/api/backups/restore-upload' && method === 'POST') {
+    const user = requireAuth(req, 'SA');
+    const body = await parseBody(req);
+    const fileName = String(required(body.name, 'name')).trim();
+    if (String(body.confirmName || '').trim() !== fileName) {
+      throw httpError(400, 'RESTORE_CONFIRMATION_REQUIRED', 'Restore előtt a backup fájl nevét pontosan meg kell erősíteni.');
+    }
+    const staged = stageUploadedRestoreFile(fileName, required(body.fileData, 'fileData'));
+    const safety = await createBackup('pre_restore');
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'backup',
+      action: 'pre_restore_create',
+      details: safety.file,
+    });
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'backup',
+      action: 'restore_upload',
+      details: `${staged.originalName}; restore előtti mentés: ${safety.file}`,
+    });
+    ok(res, {
+      restoredFrom: staged.originalName,
+      safetyBackup: safety.file,
+      restartRequired: true,
+      message: 'A restore elindult. A szerver automatikusan újraindul.',
+    });
+    scheduleRestoreFromPath(staged.filePath, staged.filePath);
+    return true;
+  }
+
+  return false;
+}
+
+async function handleLogRoutes({
+  req,
+  res,
+  url,
+  method,
+  route,
+}) {
+  if (route === '/api/logs' && method === 'GET') {
+    const user = requireAuth(req, 'USER');
+    const requestedType = String(url.searchParams.get('type') || 'all');
+    const requestedScope = String(url.searchParams.get('scope') || 'company');
+    const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    ok(res, visibleLogRowsFor(user, {
+      type: requestedType,
+      scope: requestedScope,
+      companyId,
+      limit: requestedScope === 'all' && canViewAllCompanyLogs(user) ? 500 : ((ROLE_LEVEL[user.role] || 0) >= ROLE_LEVEL.ADMIN ? 300 : 150),
+    }));
+    return true;
+  }
+
+  if (route === '/api/logs' && method === 'DELETE') {
+    const user = requireAuth(req, 'SA');
+    const requestedType = String(url.searchParams.get('type') || 'all');
+    const requestedScope = String(url.searchParams.get('scope') || 'company');
+    const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    const { rows, scope } = visibleLogRowsFor(user, {
+      type: requestedType,
+      scope: requestedScope,
+      companyId,
+      limit: null,
+    });
+    const ids = rows.map((row) => Number(row.id)).filter(Number.isFinite);
+    const del = db.prepare('DELETE FROM event_log WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      ids.forEach((id) => del.run(id));
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    ok(res, { deleted: ids.length, scope });
+    return true;
+  }
+
+  if (route.startsWith('/api/logs/') && method === 'DELETE') {
+    const user = requireAuth(req, 'SA');
+    const id = asNumber(route.split('/').pop(), 'id');
+    const row = db.prepare('SELECT id, company_id AS companyId FROM event_log WHERE id = ?').get(id);
+    if (!row) throw httpError(404, 'LOG_NOT_FOUND', 'A naplóbejegyzés nem található.');
+    const companyId = activeCompanyId();
+    if (!canViewAllCompanyLogs(user) && row.companyId !== null && Number(row.companyId) !== Number(companyId)) {
+      throw httpError(403, 'FORBIDDEN', 'Ezt a naplót nem törölheted.');
+    }
+    db.prepare('DELETE FROM event_log WHERE id = ?').run(id);
+    ok(res, { deleted: 1 });
+    return true;
+  }
+
+  return false;
+}
+
+async function handleLicenseRoutes({
+  req,
+  res,
+  method,
+  route,
+}) {
+  if (route === '/api/license' && method === 'GET') {
+    requireAuth(req);
+    ok(res, { license: getLicense() });
+    return true;
+  }
+
+  if (route === '/api/license/generate' && method === 'POST') {
+    const user = requireAuth(req, 'SA');
+    const body = await parseBody(req);
+    const companyName = String(required(body.companyName, 'companyName'));
+    const expiresAt = String(required(body.expiresAt, 'expiresAt'));
+    const issuedAt = todayDate();
+    const payload = Buffer.from(JSON.stringify({ companyName, issuedAt, expiresAt, id: randomId(6) })).toString('base64url');
+    const signature = hmac(payload, getSetting('license_secret'));
+    const key = `MGM-${payload}.${signature.slice(0, 32)}`;
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'license', action: 'generate', details: companyName });
+    ok(res, { key, companyName, issuedAt, expiresAt });
+    return true;
+  }
+
+  if (route === '/api/license/activate' && method === 'POST') {
+    const user = requireAuth(req, 'ADMIN');
+    const body = await parseBody(req);
+    const license = parseLicense(String(required(body.licenseKey, 'licenseKey')));
+    db.prepare(`
+      INSERT INTO license (id, license_key, company_name, issued_at, expires_at, status, updated_at)
+      VALUES (1, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        license_key = excluded.license_key,
+        company_name = excluded.company_name,
+        issued_at = excluded.issued_at,
+        expires_at = excluded.expires_at,
+        status = excluded.status,
+        updated_at = excluded.updated_at
+    `).run(body.licenseKey, license.companyName, license.issuedAt, license.expiresAt, license.status, nowIso());
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'license', action: 'activate', details: license.companyName });
+    ok(res, { license: getLicense() });
+    return true;
+  }
+
+  return false;
+}
+
+async function handleSettingsRoutes({ req, res, method, route }) {
+  if (route === '/api/time-settings' && method === 'GET') {
+    requireAuth(req, 'ADMIN');
+    ok(res, { settings: getTimeSettings(), timeZones: TIME_ZONES });
+    return true;
+  }
+
+  if (route === '/api/time-settings/sync' && method === 'POST') {
+    const user = requireAuth(req, 'ADMIN');
+    const body = await parseBody(req);
+    if (body.settings && typeof body.settings === 'object') saveTimeSettings(body.settings);
+    try {
+      const result = await syncTimeServer();
+      logEvent({
+        userId: user.id,
+        username: user.username,
+        severity: 'AUDIT',
+        module: 'settings',
+        action: 'time_sync',
+        details: `Timeserver: ${result.endpoint}; eltérés: ${result.offsetMs} ms; köridő: ${result.roundTripMs} ms`,
+      });
+      ok(res, { sync: result, settings: getTimeSettings(), timeZones: TIME_ZONES });
+    } catch (err) {
+      logEvent({
+        userId: user.id,
+        username: user.username,
+        severity: 'ERROR',
+        module: 'settings',
+        action: 'time_sync_failed',
+        details: err.message,
+      });
+      throw err;
+    }
+    return true;
+  }
+
+  if (route === '/api/settings' && method === 'GET') {
+    requireAuth(req, 'ADMIN');
+    const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
+    ok(res, { settings: rows, timeSettings: getTimeSettings(), timeZones: TIME_ZONES });
+    return true;
+  }
+
+  if (route === '/api/settings' && method === 'POST') {
+    const user = requireAuth(req, 'ADMIN');
+    const body = await parseBody(req);
+    Object.entries(body.settings || {}).forEach(([key, value]) => setSetting(key, value));
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'settings', action: 'update', details: 'Beállítások mentve' });
+    ok(res, {});
+    return true;
+  }
+
+  return false;
+}
+
+module.exports = {
+  handleBackupRoutes,
+  handleLicenseRoutes,
+  handleLogRoutes,
+  handleSettingsRoutes,
+};

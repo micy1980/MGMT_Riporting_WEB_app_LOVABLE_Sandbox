@@ -1,0 +1,1000 @@
+﻿<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MGM Reporting - riport előtti fejlesztési checklist</title>
+  <style>
+    :root {
+      --navy: #0d1726;
+      --navy-2: #142235;
+      --blue: #164f7d;
+      --line: #c8d6e4;
+      --panel: #ffffff;
+      --soft: #eef5fb;
+      --text: #102033;
+      --muted: #66768a;
+      --red: #b51e1e;
+      --amber: #9a6500;
+      --green: #24713a;
+      --shadow: 0 14px 34px rgba(12, 32, 54, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #e9eff5;
+      color: var(--text);
+      font-family: "Segoe UI", Arial, sans-serif;
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 28px 36px;
+      border-bottom: 4px solid #274b72;
+    }
+
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    header p {
+      margin: 0;
+      color: #b7c7dc;
+      font-size: 15px;
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 24px auto 48px;
+      padding: 0 22px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      color: #12395e;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+
+    section h2 {
+      margin: 0;
+      padding: 14px 18px;
+      background: linear-gradient(#f7fbff, #dfeaf3);
+      color: #12395e;
+      font-size: 19px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-body {
+      padding: 14px 18px 18px;
+    }
+
+    .note {
+      margin: 0 0 12px;
+      color: var(--muted);
+    }
+
+    .checklist {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 14px;
+    }
+
+    .checklist th,
+    .checklist td {
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      vertical-align: top;
+      background: #fff;
+    }
+
+    .checklist th {
+      background: #dbe8f2;
+      text-align: left;
+      color: #18334d;
+      font-weight: 700;
+    }
+
+    .checklist td:first-child,
+    .checklist th:first-child {
+      width: 44px;
+      text-align: center;
+    }
+
+    .checklist td:nth-child(2),
+    .checklist th:nth-child(2) {
+      width: 128px;
+    }
+
+    .checklist td:nth-child(3),
+    .checklist th:nth-child(3) {
+      width: 220px;
+    }
+
+    .checklist tr:nth-child(even) td {
+      background: #f7fafc;
+    }
+
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #1674bd;
+      vertical-align: middle;
+    }
+
+    .tag {
+      display: inline-block;
+      min-width: 86px;
+      border-radius: 999px;
+      padding: 3px 9px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .p0 {
+      color: #fff;
+      background: var(--red);
+      border-color: #8b1111;
+    }
+
+    .p1 {
+      color: #fff;
+      background: var(--amber);
+      border-color: #7a5000;
+    }
+
+    .p2 {
+      color: #fff;
+      background: var(--blue);
+      border-color: #0d3a5e;
+    }
+
+    .p3 {
+      color: #1d4d2d;
+      background: #e8f6ed;
+      border-color: #9dceb0;
+    }
+
+    .phase {
+      display: inline-block;
+      margin-right: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      font-weight: 700;
+    }
+
+    .grid-two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    ul {
+      margin: 8px 0 0 20px;
+      padding: 0;
+    }
+
+    li {
+      margin: 5px 0;
+    }
+
+    .decision {
+      border-left: 5px solid #1d73ad;
+      background: var(--soft);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    footer {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 10px 0 28px;
+    }
+
+    @media (max-width: 980px) {
+      .summary,
+      .grid-two {
+        grid-template-columns: 1fr;
+      }
+
+      .checklist {
+        table-layout: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MGM Reporting - riport előtti fejlesztési checklist</h1>
+    <p>Állapotfelmérés és feladatlista a Management és Konszolidációs riport elkészítése előtt.</p>
+  </header>
+
+  <main>
+    <div class="summary">
+      <div class="metric">
+        <strong>P0</strong>
+        <span>Riportot blokkoló hibák és adatbiztonsági kockázatok</span>
+      </div>
+      <div class="metric">
+        <strong>P1</strong>
+        <span>Riport előtt javasolt stabilizálás</span>
+      </div>
+      <div class="metric">
+        <strong>P2</strong>
+        <span>Kényelmi, egységesítési és UX javítások</span>
+      </div>
+      <div class="metric">
+        <strong>P3</strong>
+        <span>Riport után is ráérő, de nyilvántartott tételek</span>
+      </div>
+    </div>
+
+    <section>
+      <h2>1. Riport Előtti Blokkolók</h2>
+      <div class="section-body">
+        <p class="note">Ezeket a riport felület építése előtt érdemes lezárni, mert közvetlenül érintik az adatok megbízhatóságát vagy a riport alapját.</p>
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>GL import validáció</td>
+              <td>A Tartozik/Követel és Balance eltérés minden esetben hard fájlhiba legyen. Az import ne kerülhessen be, ha az egyenleg nem egyezik két tizedes pontossággal.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>GL import validáció</td>
+              <td>A TFORG, KFORG, TEgy, KEgy, Egyenleg és minden importált számmező egységesen két tizedessel legyen értelmezve, tárolva és megjelenítve.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>COA import validáció</td>
+              <td>Duplikált GL szám az import fájlban hard hiba legyen, és még az adatbázis-felülírás előtt meg kell fogni. Nem maradhat olyan eset, ahol csak az egyik sor kerül be.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Főkönyvi kivonat</td>
+              <td>A főkönyvi kivonat validációs végpont és UI működjön stabilan. Ne jelenjen meg "Nincs ilyen végpont" üzenet.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Főkönyvi kivonat</td>
+              <td>A főkönyvi validáció csak aktív főkönyvi adatokból dolgozzon, és a Management/Konszi riportkód hiányát csak akkor jelezze, ha az adott GL-en bármelyik hónapban van érték.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Import session</td>
+              <td>Minden import kapjon egyértelmű import azonosítót/batch id-t, és ez jelenjen meg COA, GL, részletek és előzmények nézetben is.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Import előzmények</td>
+              <td>A COA import és GL import log/előzmény ne keveredjen. A számlatükörben COA importok, a GL importnál GL importok legyenek, vagy legyen külön szűrt import log menü.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Report törzsadat</td>
+              <td>A Management és Konszolidációs riport törzsek legyenek végleges, egységes táblázatos szerkesztőlogikán. Mentés, import template és csoporttörzs választás hibamentesen működjön.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Ablakkezelés És Layout Stabilizálás</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Belső ablakok</td>
+              <td>A teljes méret / visszaállítás gomb ténylegesen töltse ki a munkaterületet, ne csak vizuálisan változzon.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Belső ablakok</td>
+              <td>Dupla kattintás a belső ablak fejlécén váltson teljes méret és visszaállított méret között.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Belső ablakok</td>
+              <td>Átméretezés működjön mind a négy oldalon és a sarkokon is, ne csak jobb alsó sarokban.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Belső ablakok</td>
+              <td>A kezdő ablakméretek legyenek nagyobbak a sokoszlopos felületeken: COA import, GL import, import részletek, validációs lista, sorszabályok.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Belső ablakok</td>
+              <td>Státuszváltozás, validáció, figyelmeztetés vagy hiba ne változtassa meg az ablak méretét és pozícióját.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Renderelés</td>
+              <td>A programon belüli villogást, teljes újrarenderelési ugrásokat meg kell szüntetni. Mentés, pipa, validáció és törlés ne villantsa újra az egész ablakot.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>ESC működés</td>
+              <td>ESC először nyitott oszlopválasztót vagy részpanelt zárjon, csak utána a legfelső belső ablakot.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Scroll, Táblázat És Oszlopkezelés</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Táblázatok</td>
+              <td>Minden sokoszlopos táblázatban működjön a függőleges és vízszintes scroll. A COA import preview és GL import preview lefelé is görgethető legyen.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Táblázatok</td>
+              <td>A fejléc maradjon látható, de ne akadályozza a táblatest scrollját. A táblázatkonténereknél min-height: 0 / overflow logikát egységesíteni kell.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Táblázatok</td>
+              <td>Felesleges vízszintes scroll ne jelenjen meg sorszabályoknál és egyszerű listáknál. Scroll csak akkor legyen, ha tényleg nem fér ki az adat.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Oszlopkezelés</td>
+              <td>Minden oszlopkezelős táblában lehessen kézzel oszlopot átrendezni. Kivétel: az 1-12 havi oszlopok sorrendje kötött.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Oszlopkezelés</td>
+              <td>Oszlopsorrend, oszlopszélesség és láthatóság user settingként automatikusan mentődjön.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Oszlopkezelés</td>
+              <td>Az Oszlopok menüben legyen "Nézet alaphelyzetbe állítása" funkció.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Oszlopkezelés</td>
+              <td>Ha minden opcionális oszlop ki van kapcsolva, a tábla ne csússzon szét és ne jelenjen meg üres, aránytalan felület.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Táblázatok</td>
+              <td>Sormagasság egységesítése minden táblában. A csoporttörzs kompakt sormagassága legyen az alap.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Űrlap kontrollok</td>
+              <td>Checkbox méretek egységesítése minden modulban, beleértve a validációs szabályok ablakot is.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Számlatükör Import</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validáció</td>
+              <td>Sikeres validáció után ne nyíljon automatikus eredményablak. A zöld státuszbar jelezze: "Validálva, importálható".</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validáció</td>
+              <td>Hibánál/piros állapotnál magából a státuszból legyen egyértelmű, hogy az import nem indítható. Részletek csak gombnyomásra nyíljon.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validációs lista</td>
+              <td>A figyelmeztetés/hiba lista kapjon GL név oszlopot, hogy azonos GL név figyelmeztetésnél látszódjon a számla neve is.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Preview</td>
+              <td>A preview-ban a megfeleltetett oszlopok azonnal kapjanak színezést, amikor a mapping változik, nem csak validáció után.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Preview</td>
+              <td>A preview-ban minden importfájl oszlop látható legyen és jobbra is ki lehessen scrollozni.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Sorszabály</td>
+              <td>Sorszabály pipa változásakor azonnal frissüljenek a darabszámok: importálható, összesítő, kimaradó, inaktív.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Sorszabály</td>
+              <td>A "Kimaradó összesítő" felirat egyszerűsíthető vagy elhagyható, mert a kivétel logikája a pipa alapján egyértelmű.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Import gomb</td>
+              <td>Az "Import indítása" gomb a validációs gomb mellé kerüljön, és csak validált/importálható állapotban legyen érdemben használható.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Template</td>
+              <td>COA import template mentés, kiválasztás és alkalmazás ne mozgassa el az ablakot, és company-specifikus működés szerint tárolódjon.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>5. GL Import És Import Részletek</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Számformátum</td>
+              <td>Minden GL import számmező két tizedessel jelenjen meg: mapping preview, validációs lista, import részletek és főkönyvi kivonat kapcsolat.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Fájlhiba</td>
+              <td>A Tartozik/Követel és Balance eltérés fájlhibaként állítsa meg az importot. A hiba a validációs listában legyen részletezve.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validáció</td>
+              <td>A GL import mapping felületen ugyanolyan státuszbar legyen, mint a COA importnál: zöld/sárga/piros állapot, Részletek gombbal.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validáció</td>
+              <td>A validációs popup ne listázza hosszan a hibákat automatikusan. Legyen rövid státusz, a részletek külön validációs listában.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Soft hiba</td>
+              <td>Az import részletekben legyen "Minden soft hiba OK" gomb, amely a kezelhető figyelmeztetéseket egyszerre elfogadja.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Gyors művelet</td>
+              <td>A validációs listában később legyen gyors művelet: hiányzó GL felvétele, számlatükör név frissítése, soft hiba OK.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Életciklus</td>
+              <td>Az import részletek tetején egyértelműen látszódjon: importálva, validálva, aktiválható, aktív főkönyvben, GL-ből törölve, felülírt.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Újraaktiválás</td>
+              <td>Ha a GL adatok törölve lettek, az import session maradjon meg "GL-ből törölve" állapotban, és újraaktiválható legyen validáció után.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Lista</td>
+              <td>GL import lista kapjon szűrőket: év, hónap, státusz, főkönyvben igen/nem, fájlnév, hibás/figyelmeztetéses.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>6. Számlatükör És Tömeges Módosítás</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Validáció</td>
+              <td>Hiányzó Management riportkód, Konszi riportkód és BS/PL csak akkor legyen hiba, ha az adott GL-en van bármelyik hónapban érték.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Tömeges módosítás</td>
+              <td>A tömeges módosítás ablakból a külön "mező módosítása" pipák kikerülnek. Csak kitöltött mezők módosítanak.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Tömeges módosítás</td>
+              <td>Ha a felhasználó módosítást indít, de nincs tényleges változás, ne történjen adatírás. Üzenet: "Nem történt módosítás".</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Audit log</td>
+              <td>Egyedi és tömeges törzsadat módosításokról részletes audit log kell: ki, mikor, melyik cég, melyik tábla, melyik mező, miről mire változott.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Keresés</td>
+              <td>Wildcard keresés működjön: 53, 53*, *53, *53*. Ez minden szűrős listában egységes legyen.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>7. Report Törzsadatok</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Management törzs</td>
+              <td>Report kód tábla és Csoport1/2/3 törzsek egységes kompakt táblázatos szerkesztőlogikával működjenek.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Konszi törzs</td>
+              <td>A Konszolidációs riport törzs ugyanazt a kinézetet és működést kapja, mint a Management riport törzs.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Mentés</td>
+              <td>Kód és megnevezés duplikációjánál látható hibaüzenet jelenjen meg. Ne csak villanjon vagy csendben ne mentsen.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Import template</td>
+              <td>Management riport törzs, Konszi riport törzs és csoporttörzsek kapjanak letölthető Excel/CSV template-et. A csoport template-ben legyen csoport oszlop.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>BS/PL</td>
+              <td>Át kell gondolni, hogy BS/PL maradjon-e külön Management és Konszi törzsben is, vagy a számlatükör/riportkód legyen az egyetlen forrás.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Company scope</td>
+              <td>A report törzsadatok company-specifikusak legyenek. Ne globális törzsadatként működjenek.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>8. Főkönyvi Kivonat</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Adatforrás</td>
+              <td>Csak aktív GL import sessionből származó főkönyvi adat jelenjen meg.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Havi import info</td>
+              <td>Hónap fejlécére kattintva vagy hoverre jelenjen meg az aktív import azonosítója, fájlnév, importáló és aktiválás dátuma.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Számformátum</td>
+              <td>Főkönyvi kivonat számai egységesen kezeljék a globális egységet, de az alapadat továbbra is 1-es egységben maradjon.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Scroll</td>
+              <td>12 havi nézetben vízszintes és függőleges scroll, fix havi sorrend, stabil fejléc.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Export</td>
+              <td>CSV export után később Excel export is kell formázással.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>9. Admin, Naplózás És Adatkarbantartás</h2>
+      <div class="section-body">
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Naplók</td>
+              <td>Naplók legyenek típusonként elkülönítve: rendszer, import, validáció, törzsadat/audit, admin, biztonság.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Naplók</td>
+              <td>SA és beégetett lenkei.peter láthassa az összes cég összes naplóját, de normál nézetben naplók company-specifikusak legyenek.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Adatkarbantartás</td>
+              <td>Törlés után az áttekintés/dashboard automatikusan frissüljön, ne kelljen elkattintani és vissza.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Adatkarbantartás</td>
+              <td>Az aktív cég / aktív év törlése egyértelműen scope-olt legyen. Company törlés külön a Cég menüben, teljes company id alatti adatkörrel.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>Jogosultság</td>
+              <td>Globális lenkei.peter tartalék user sehol ne jelenjen meg, de SA szintű bejelentkezésként működjön.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>10. Admin És Rendszerbiztonság - Riport Előtti Blokkoló Kör</h2>
+      <div class="section-body">
+        <div class="decision">
+          <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek.
+        </div>
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Session</td>
+              <td>Automatikus kijelentkezés inaktivitás alapján, abszolút session lejárat, last seen frissítés, lejárt vagy visszavont session tiltása.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Aktív sessionök</td>
+              <td>Admin ablak az aktív munkamenetekhez: user, role, cég, belépés, utolsó aktivitás, lejárat, IP/user agent, kiléptetés userenként vagy sessionönként.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Login védelem</td>
+              <td>Sikertelen belépési limit, fiók zárolása, automatikus feloldás beállítható idő után, kézi admin feloldás, minden esemény security naplóban.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Felhasználók</td>
+              <td>User módosítás, aktiválás/inaktiválás, zárolt állapot kijelzése, feloldás, jelszó reset, kötelező jelszócsere, user sessionök kiléptetése.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Cégek</td>
+              <td>Cég szerkesztése, aktív/inaktív állapot, alapdeviza és megjelenítési adatok előkészítése, logo mező/feltöltés előkészítése, company törlés dupla védelemmel.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Számformátum</td>
+              <td>Rendszer szintű számformátum: ezres elválasztó, tizedesjel, GL tizedes, riport tizedes, árfolyam tizedes, negatív szám formátum.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Idő és időzóna</td>
+              <td>Programidő beállítása gép órája vagy timeserver alapján, Windows-szerű időzóna választó, automatikus nyári időszámítás kapcsoló, timeserver szinkron állapot, sikeres/sikertelen elérés visszajelzése és backup időbélyeg bekötése.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Jogosultság</td>
+              <td>Jogosultsági mátrix előkészítése cég, modul és művelet szinten: megtekintés, import, validálás, aktiválás, módosítás, törlés, export, admin.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>SMTP</td>
+              <td>Email/SMTP beállítás külön admin ablakban: host, port, TLS/SSL, user, jelszó, feladó, teszt email.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Naplózás</td>
+              <td>Security/admin audit keményítése: login hiba, lock/unlock, session revoke, user/cég/beállítás módosítás, naplótörlés naplózása.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" checked></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Backup</td>
+              <td>Automatikus backup egyszeri/napi/heti/havi ütemezéssel, rendezett backup felület, állítható és tallózható mentési útvonal, retention beállítás, backup fájl letöltés, útvonal másolás, SA restore jogosultság, tallózott restore fájlból, restore előtti biztonsági mentés, védett törlés és cégtörlés előtti opcionális automatikus mentés.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p2">P2</span></td>
+              <td>2FA</td>
+              <td>TOTP alapú 2FA előkészítése, SA/Admin kötelező mód, recovery kód, 2FA reset adminból, tartalék SA külön kezelése és naplózása.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>11. Riport Építés Előfeltételei</h2>
+      <div class="section-body">
+        <div class="decision">
+          <strong>Javasolt sorrend:</strong> előbb admin/rendszerbiztonság, adatbiztonság és validáció, utána törzsadat és főkönyvi kivonat stabilizálása, csak ezután jöjjön a tényleges Management/Konszi riport felület.
+        </div>
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Adatalap</td>
+              <td>Legyen aktív, valid COA a cégben, duplikált GL szám nélkül, rendezett import sorrenddel.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Adatalap</td>
+              <td>Legyen aktív GL import legalább egy teszthónapra, fájlhiba nélkül, egyértelmű import azonosítóval.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Adatalap</td>
+              <td>A főkönyvi kivonat validációja tudja jelezni a riportkód hiányokat, de csak értékes GL-ekre.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Riport törzs</td>
+              <td>Management riport törzs és Konszi riport törzs legyen feltölthető, validálható, és COA-hoz hozzárendelhető.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Riport logika</td>
+              <td>Management és Konszi riport külön struktúrában készüljön. Mindkettő saját riportkódokra épüljön.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Riport logika</td>
+              <td>Subtotal sorok, BS/PL bontás, havi és YTD logika, éves összesen, valamint ellenőrző sorok pontos specifikációja kell.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Export</td>
+              <td>Riportból Excel export kell majd, nem csak CSV. Formázás, számformátum és egység kijelzés legyen konzisztens.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>12. Későbbi, Nem Riport-Blokkoló Kör</h2>
+      <div class="section-body grid-two">
+        <div>
+          <p class="phase">Adatkapcsolatok</p>
+          <ul>
+            <li>MNB árfolyam letöltés bekötése.</li>
+            <li>Árfolyam import/validáció finomítása.</li>
+            <li>Budget / Forecast import módszertan GL import mintára.</li>
+          </ul>
+        </div>
+        <div>
+          <p class="phase">Üzemeltetés</p>
+          <ul>
+            <li>Backup / restore későbbi finomítás: opcionális mappa megnyitás, titkosított backup és email riasztás.</li>
+            <li>Évváltás folyamata.</li>
+            <li>Windows szolgáltatás vagy egykattintásos indító.</li>
+            <li>Jogosultsági mátrix cégszintű jogosultságokkal.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Készült a következő fejlesztési kör előkészítéséhez. A checkboxok böngészőben kézzel jelölhetők, de önmagukban nem mentenek állapotot.
+  </footer>
+</body>
+</html>
