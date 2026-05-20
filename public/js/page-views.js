@@ -121,37 +121,17 @@ function settingsTabButton(label, tab, active, attrs = '') {
 }
 
 function settingsTabs() {
-  const main = settingsMainTab();
   const general = settingsGeneralTab();
-  const accounts = settingsAccountsTab();
-  const mainTabs = [
-    ['general', 'Általános'],
-    ['companies', 'Vállalatok'],
-    ['accounts', 'Fiókok'],
-  ];
   const generalTabs = [
     ['system', 'Rendszer'],
     ['email', 'Email beállításai'],
     ['masters', 'Törzsadatok'],
     ['labels', 'Címkék és nyelv'],
   ];
-  const accountTabs = [
-    ['profile', 'Saját profil'],
-    ['users', 'Felhasználók'],
-    ['sessions', 'Aktív sessionök'],
-    ['locked', 'Zárolt fiókok'],
-    ['logins', 'Login kísérletek'],
-  ];
-  const subTabs = main === 'general'
-    ? generalTabs.map(([tab, label]) => settingsTabButton(label, tab, general === tab, 'data-settings-level="general"')).join('')
-    : main === 'accounts'
-      ? accountTabs.map(([tab, label]) => settingsTabButton(label, tab, accounts === tab, 'data-settings-level="accounts"')).join('')
-      : '';
   return `
-    <div class="settings-tabs">
-      ${mainTabs.map(([tab, label]) => settingsTabButton(label, tab, main === tab, 'data-settings-level="main"')).join('')}
+    <div class="settings-subtabs settings-subtabs-only">
+      ${generalTabs.map(([tab, label]) => settingsTabButton(label, tab, general === tab, 'data-settings-level="general"')).join('')}
     </div>
-    ${subTabs ? `<div class="settings-subtabs">${subTabs}</div>` : ''}
   `;
 }
 
@@ -177,16 +157,16 @@ async function companiesBody() {
     {
       label: 'Művelet',
       key: 'actions',
-      width: 360,
+      width: 430,
       render: (row) => `
-        <form id="companyForm${row.id}" data-form="company-update" data-company-id="${row.id}" class="button-row compact-actions">
+        <form id="companyForm${row.id}" data-form="company-update" data-company-id="${row.id}" class="button-row compact-actions company-row-actions">
           <input type="hidden" name="logoFileName" value="${esc(row.logoFileName || '')}">
           <input type="hidden" name="logoData" value="${esc(row.logoData || '')}">
           <label class="file-button secondary slim">
             Logo
             <input type="file" accept="image/png,image/jpeg,image/svg+xml" data-company-logo-file data-company-form="companyForm${row.id}">
           </label>
-          <span class="muted" data-company-logo-name>${esc(row.logoFileName || '')}</span>
+          <span class="muted company-logo-name" data-company-logo-name>${esc(row.logoFileName || '')}</span>
           <button type="submit" class="secondary slim">Mentés</button>
           ${can('SA') ? `<button type="button" class="danger slim" data-action="delete-company" data-company-id="${row.id}" data-company-code="${esc(row.code)}" data-company-name="${esc(row.name)}">Cég törlése</button>` : ''}
         </form>
@@ -236,7 +216,7 @@ async function usersBody({ lockedOnly = false } = {}) {
       key: 'actions',
       width: 420,
       render: (row) => `
-        <form id="userForm${row.id}" data-form="user-update" data-user-id="${row.id}" class="button-row compact-actions">
+        <form id="userForm${row.id}" data-form="user-update" data-user-id="${row.id}" class="button-row compact-actions user-row-actions">
           <button type="submit" class="secondary slim">Mentés</button>
           <button type="button" class="secondary slim" data-action="unlock-user" data-user-id="${row.id}">Feloldás</button>
           <button type="button" class="secondary slim" data-action="reset-user-password" data-user-id="${row.id}" data-username="${esc(row.username)}">Jelszó reset</button>
@@ -274,6 +254,18 @@ async function usersBody({ lockedOnly = false } = {}) {
 async function sessionsBody() {
   const data = await api('/api/admin/sessions');
   const cleanup = data.cleanup || {};
+  const headers = [
+    { label: 'User', key: 'username', width: 140, render: (row) => `${esc(row.username)} ${row.current ? '<span class="pill ok">ez</span>' : ''}` },
+    { label: 'Név', key: 'displayName', width: 190 },
+    { label: 'Role', key: 'role', width: 95, render: (row) => `<span class="badge ${esc(String(row.role || '').toLowerCase())}">${esc(row.role)}</span>` },
+    { label: 'Cég', key: 'companyCode', width: 90 },
+    { label: 'Belépés', key: 'createdAt', width: 160, render: (row) => esc(isoDate(row.createdAt)) },
+    { label: 'Utolsó aktivitás', key: 'lastSeenAt', width: 160, render: (row) => esc(isoDate(row.lastSeenAt)) },
+    { label: 'Lejárat', key: 'expiresAt', width: 160, render: (row) => esc(isoDate(row.expiresAt)) },
+    { label: 'IP', key: 'ipAddress', width: 130 },
+    { label: 'Böngésző', key: 'userAgentShort', width: 260, render: (row) => `<span title="${esc(row.userAgent || '')}">${esc(row.userAgentShort || '')}</span>` },
+    { label: 'Művelet', key: 'actions', width: 115, render: (row) => `<button type="button" class="danger slim" data-action="revoke-session" data-session-id="${encodeURIComponent(row.id)}" ${row.current ? 'disabled' : ''}>Kiléptetés</button>` },
+  ];
   return `
     ${settingsHero('Aktív sessionök', 'Jelenlegi aktív belépések és admin kiléptetés.')}
     <div class="toolbar settings-toolbar">
@@ -282,42 +274,7 @@ async function sessionsBody() {
     ${cleanup.total ? `<div class="notice">Lezárt inaktív vagy lejárt munkamenetek: <strong>${fmt(cleanup.total)}</strong> (lejárt: ${fmt(cleanup.expired || 0)}, inaktív: ${fmt(cleanup.idle || 0)}).</div>` : ''}
     <section class="panel settings-data-panel">
       <h2>Munkamenetek</h2>
-      <div class="table-wrap">
-        <table class="mgm-data-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Név</th>
-              <th>Role</th>
-              <th>Cég</th>
-              <th>Belépés</th>
-              <th>Utolsó aktivitás</th>
-              <th>Lejárat</th>
-              <th>IP</th>
-              <th>Böngésző</th>
-              <th>Művelet</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${(data.sessions || []).map((row) => `
-              <tr>
-                <td>${esc(row.username)} ${row.current ? '<span class="pill ok">ez</span>' : ''}</td>
-                <td>${esc(row.displayName)}</td>
-                <td><span class="badge ${esc(String(row.role || '').toLowerCase())}">${esc(row.role)}</span></td>
-                <td>${esc(row.companyCode || '')}</td>
-                <td>${esc(isoDate(row.createdAt))}</td>
-                <td>${esc(isoDate(row.lastSeenAt))}</td>
-                <td>${esc(isoDate(row.expiresAt))}</td>
-                <td>${esc(row.ipAddress || '')}</td>
-                <td title="${esc(row.userAgent || '')}">${esc(row.userAgentShort || '')}</td>
-                <td>
-                  <button type="button" class="danger slim" data-action="revoke-session" data-session-id="${encodeURIComponent(row.id)}" ${row.current ? 'disabled' : ''}>Kiléptetés</button>
-                </td>
-              </tr>
-            `).join('') || '<tr><td colspan="10" class="empty">Nincs aktív munkamenet.</td></tr>'}
-          </tbody>
-        </table>
-      </div>
+      ${table(headers, data.sessions || [], 'Nincs aktív munkamenet.', { scope: 'sessions', reorder: true, className: 'stable-edit-table sessions-table' })}
     </section>
   `;
 }
@@ -574,198 +531,15 @@ async function renderBudget() {
 }
 
 async function renderCompanies() {
-  const data = await api('/api/companies');
-  const currencyOptions = (selected) => ['HUF', 'EUR', 'USD', 'CHF', 'GBP']
-    .map((currency) => `<option value="${currency}" ${String(selected || 'HUF').toUpperCase() === currency ? 'selected' : ''}>${currency}</option>`)
-    .join('');
-  const rows = (data.companies || []).map((row) => `
-    <tr>
-      <td><input form="companyForm${row.id}" name="code" value="${esc(row.code)}" required></td>
-      <td><input form="companyForm${row.id}" name="name" value="${esc(row.name)}" required></td>
-      <td class="num"><input form="companyForm${row.id}" name="fiscalYearStart" type="number" min="1" max="12" value="${esc(row.fiscalYearStart || 1)}"></td>
-      <td><select form="companyForm${row.id}" name="baseCurrency">${currencyOptions(row.baseCurrency)}</select></td>
-      <td class="center"><input form="companyForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''}></td>
-      <td>
-        <form id="companyForm${row.id}" data-form="company-update" data-company-id="${row.id}" class="button-row">
-          <input type="hidden" name="logoFileName" value="${esc(row.logoFileName || '')}">
-          <input type="hidden" name="logoData" value="${esc(row.logoData || '')}">
-          <label class="file-button secondary slim">
-            Logo
-            <input type="file" accept="image/png,image/jpeg,image/svg+xml" data-company-logo-file data-company-form="companyForm${row.id}">
-          </label>
-          <span class="muted" data-company-logo-name>${esc(row.logoFileName || '')}</span>
-          <button type="submit" class="secondary slim">Mentés</button>
-          ${can('SA') ? `<button type="button" class="danger slim" data-action="delete-company" data-company-id="${row.id}" data-company-code="${esc(row.code)}" data-company-name="${esc(row.name)}">Cég törlése</button>` : ''}
-        </form>
-      </td>
-    </tr>
-  `).join('');
-  content(`
-    ${pageHead('Cégek', 'Többcégű riportolás alapadatai.')}
-    <section class="panel">
-      <h2>Új cég</h2>
-      <form data-form="company-create" class="form-row">
-        <label>Kód <input name="code" required placeholder="HU01"></label>
-        <label>Név <input name="name" required placeholder="Minta Kft."></label>
-        <label>Pénzügyi év kezdőhónap <input name="fiscalYearStart" type="number" min="1" max="12" value="1"></label>
-        <label>Alapdeviza
-          <select name="baseCurrency">${currencyOptions('HUF')}</select>
-        </label>
-        <button type="submit">Létrehozás</button>
-      </form>
-      <div id="companyMessage" class="error-text"></div>
-    </section>
-    <div style="margin-top:14px">
-      <div class="table-wrap">
-        <table class="mgm-data-table stable-edit-table">
-          <thead>
-            <tr>
-              <th>Kód</th>
-              <th>Név</th>
-              <th class="num">Év kezdete</th>
-              <th>Alapdeviza</th>
-              <th class="center">Aktív</th>
-              <th>Művelet</th>
-            </tr>
-          </thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty">Nincs cég.</td></tr>'}</tbody>
-        </table>
-      </div>
-    </div>
-  `);
+  content(await companiesBody());
 }
 
 async function renderUsers() {
-  const data = await api('/api/users');
-  const roleOptions = (selected) => ['VIEWER', 'USER', 'ADMIN', 'SA']
-    .map((role) => `<option value="${role}" ${role === selected ? 'selected' : ''}>${role}</option>`)
-    .join('');
-  const rows = data.users.map((row) => `
-    <tr>
-      <td>${esc(row.username)}</td>
-      <td>
-        <div data-user-edit="${row.id}" class="inline-row-form">
-          <input name="displayName" value="${esc(row.displayName)}" required>
-        </div>
-      </td>
-      <td><input form="userForm${row.id}" name="email" type="email" value="${esc(row.email)}"></td>
-      <td><select form="userForm${row.id}" name="role">${roleOptions(row.role)}</select></td>
-      <td class="center"><input form="userForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''}></td>
-      <td class="center"><input form="userForm${row.id}" name="mustChangePassword" type="checkbox" value="1" ${row.mustChangePassword ? 'checked' : ''}></td>
-      <td class="num">${fmt(row.failedAttempts || 0)}</td>
-      <td>${row.locked ? `<span class="pill warn">Zárolt</span><br><small>${esc(isoDate(row.lockedUntil))}</small>` : '<span class="pill ok">OK</span>'}</td>
-      <td>${esc(isoDate(row.lastLoginAt))}</td>
-      <td>
-        <form id="userForm${row.id}" data-form="user-update" data-user-id="${row.id}" class="button-row">
-          <input type="hidden" name="displayName" value="${esc(row.displayName)}">
-          <input type="hidden" name="email" value="${esc(row.email)}">
-          <input type="hidden" name="role" value="${esc(row.role)}">
-          <button type="submit" class="secondary slim">Mentés</button>
-          <button type="button" class="secondary slim" data-action="unlock-user" data-user-id="${row.id}">Feloldás</button>
-          <button type="button" class="secondary slim" data-action="reset-user-password" data-user-id="${row.id}" data-username="${esc(row.username)}">Jelszó reset</button>
-          <button type="button" class="danger slim" data-action="revoke-user-sessions" data-user-id="${row.id}" data-username="${esc(row.username)}">Session zárás</button>
-        </form>
-      </td>
-    </tr>
-  `).join('');
-  content(`
-    ${pageHead('Felhasználók', 'Szerepkörök és hozzáférések kezelése.')}
-    <section class="panel">
-      <h2>Új felhasználó</h2>
-      <form data-form="user-create" class="form-row compact">
-        <label>Felhasználónév <input name="username" required></label>
-        <label>Név <input name="displayName" required></label>
-        <label>Email <input name="email" type="email"></label>
-        <label>Szerepkör
-          <select name="role"><option>USER</option><option>VIEWER</option><option>ADMIN</option><option>SA</option></select>
-        </label>
-        <label>Ideiglenes jelszó <input name="password" value="Temp1234!"></label>
-        <button type="submit">Létrehozás</button>
-      </form>
-      <div id="userMessage" class="error-text"></div>
-    </section>
-    <div style="margin-top:14px">
-      <div class="table-wrap">
-        <table class="mgm-data-table">
-          <thead>
-            <tr>
-              <th>User</th>
-              <th>Név</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th class="center">Aktív</th>
-              <th class="center">Jelszócsere</th>
-              <th class="num">Hibás login</th>
-              <th>Zárolás</th>
-              <th>Utolsó login</th>
-              <th>Művelet</th>
-            </tr>
-          </thead>
-          <tbody>${rows || '<tr><td colspan="10" class="empty">Nincs felhasználó.</td></tr>'}</tbody>
-        </table>
-      </div>
-    </div>
-  `);
-  data.users.forEach((row) => {
-    const updateForm = document.querySelector(`[data-user-edit="${row.id}"]`);
-    const actionForm = document.querySelector(`#userForm${row.id}`);
-    if (!updateForm || !actionForm) return;
-    ['displayName'].forEach((name) => {
-      updateForm.querySelector(`[name="${name}"]`)?.addEventListener('input', (event) => {
-        actionForm.querySelector(`[name="${name}"]`).value = event.target.value;
-      });
-    });
-    ['email', 'role'].forEach((name) => {
-      document.querySelector(`[form="userForm${row.id}"][name="${name}"]`)?.addEventListener('input', (event) => {
-        actionForm.querySelector(`[name="${name}"]`).value = event.target.value;
-      });
-    });
-  });
+  content(await usersBody());
 }
 
 async function renderSessions() {
-  const data = await api('/api/admin/sessions');
-  const cleanup = data.cleanup || {};
-  content(`
-    ${pageHead('Munkamenetek', 'Aktív belépések és admin kiléptetés.', '<button type="button" data-action="reload-page">Frissítés</button>')}
-    ${cleanup.total ? `<div class="notice">Lezárt inaktív vagy lejárt munkamenetek: <strong>${fmt(cleanup.total)}</strong> (lejárt: ${fmt(cleanup.expired || 0)}, inaktív: ${fmt(cleanup.idle || 0)}).</div>` : ''}
-    <div class="table-wrap">
-      <table class="mgm-data-table">
-        <thead>
-          <tr>
-            <th>User</th>
-            <th>Név</th>
-            <th>Role</th>
-            <th>Cég</th>
-            <th>Belépés</th>
-            <th>Utolsó aktivitás</th>
-            <th>Lejárat</th>
-            <th>IP</th>
-            <th>Böngésző</th>
-            <th>Művelet</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${(data.sessions || []).map((row) => `
-            <tr>
-              <td>${esc(row.username)} ${row.current ? '<span class="pill ok">ez</span>' : ''}</td>
-              <td>${esc(row.displayName)}</td>
-              <td><span class="badge ${esc(String(row.role || '').toLowerCase())}">${esc(row.role)}</span></td>
-              <td>${esc(row.companyCode || '')}</td>
-              <td>${esc(isoDate(row.createdAt))}</td>
-              <td>${esc(isoDate(row.lastSeenAt))}</td>
-              <td>${esc(isoDate(row.expiresAt))}</td>
-              <td>${esc(row.ipAddress || '')}</td>
-              <td title="${esc(row.userAgent || '')}">${esc(row.userAgentShort || '')}</td>
-              <td>
-                <button type="button" class="danger slim" data-action="revoke-session" data-session-id="${encodeURIComponent(row.id)}" ${row.current ? 'disabled' : ''}>Kiléptetés</button>
-              </td>
-            </tr>
-          `).join('') || '<tr><td colspan="10" class="empty">Nincs aktív munkamenet.</td></tr>'}
-        </tbody>
-      </table>
-    </div>
-  `);
+  content(await sessionsBody());
 }
 
 async function renderBackup() {
@@ -949,21 +723,52 @@ function logRowsVisible(row, filters = {}) {
 
 function renderLogsTable(rows = [], filters = {}) {
   const visible = rows.filter((row) => logRowsVisible(row, filters));
-  return table(window.__logTableHeaders || [], visible, 'Nincs megjeleníthető napló.', {
-    scope: 'logs',
-    reorder: true,
-  });
+  const logScope = 'logs';
+  const columns = applyColumnOrder(logScope, window.__logTableHeaders || []);
+  const filterableColumns = new Set(['created_at', 'logType', 'companyCode', 'severity', 'username', 'module', 'action', 'details']);
+  const emptyRow = `<tr><td colspan="${columns.length || 1}" class="empty">Nincs megjeleníthető napló.</td></tr>`;
+  return `
+    <div class="table-wrap">
+      <table class="mgm-data-table stable-edit-table logs-table" data-column-scope="${logScope}" ${fixedTableStyle(columns, logScope)}>
+        ${colGroup(columns, logScope)}
+        <thead>
+          <tr>${columns.map((column) => resizableTh(column.label, column.className || (column.num ? 'num' : ''), { scope: logScope, key: column.key, width: column.width, reorder: true })).join('')}</tr>
+          <tr class="table-filter-row">
+            ${columns.map((column) => {
+              if (!filterableColumns.has(column.key)) return `<th class="${esc(column.className || '')}"></th>`;
+              return `<th class="${esc(column.className || '')}"><input data-log-filter="${esc(column.key)}" value="${esc(filters[column.key] || '')}" placeholder="${esc(column.label)}"></th>`;
+            }).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${visible.map((row) => `<tr>${columns.map((column) => `<td class="${column.num ? 'num' : (column.className || '')}">${column.render ? column.render(row) : esc(row[column.key] ?? '')}</td>`).join('')}</tr>`).join('') || emptyRow}
+        </tbody>
+      </table>
+    </div>
+  `;
 }
 
 function refreshLogsTable(source = document) {
   const root = source?.closest?.('.window-page') || document;
+  const activeFilter = source?.matches?.('[data-log-filter]') ? source.dataset.logFilter : '';
+  const selectionStart = Number.isFinite(source?.selectionStart) ? source.selectionStart : null;
+  const selectionEnd = Number.isFinite(source?.selectionEnd) ? source.selectionEnd : selectionStart;
   const filters = {};
   root.querySelectorAll('[data-log-filter]').forEach((input) => {
     filters[input.dataset.logFilter] = input.value || '';
   });
   state.logFilters = filters;
   const slot = root.querySelector('[data-log-table]');
-  if (slot) slot.innerHTML = renderLogsTable(window.__logRows || [], filters);
+  if (slot) {
+    slot.innerHTML = renderLogsTable(window.__logRows || [], filters);
+    if (activeFilter) {
+      const nextInput = root.querySelector(`[data-log-filter="${activeFilter}"]`);
+      nextInput?.focus();
+      if (Number.isFinite(selectionStart) && nextInput?.setSelectionRange) {
+        nextInput.setSelectionRange(selectionStart, selectionEnd);
+      }
+    }
+  }
 }
 
 async function renderLogs() {
@@ -1009,21 +814,6 @@ async function renderLogs() {
     <div class="toolbar">
       ${logTypes.map(([type, label]) => `<button type="button" class="${state.logType === type ? '' : 'secondary'}" data-log-type="${type}">${label}</button>`).join('')}
     </div>
-    <section class="panel log-filter-panel">
-      <h2>Szűrők</h2>
-      <div class="log-filter-grid">
-        ${[
-          ['created_at', 'Idő'],
-          ['logType', 'Típus'],
-          ['companyCode', 'Cég'],
-          ['severity', 'Szint'],
-          ['username', 'User'],
-          ['module', 'Modul'],
-          ['action', 'Művelet'],
-          ['details', 'Részlet'],
-        ].map(([key, label]) => `<label>${label}<input data-log-filter="${key}" value="${esc(filters[key] || '')}" placeholder="${esc(label)} szűrő"></label>`).join('')}
-      </div>
-    </section>
     ${deleteToolbar}
     <div data-log-table>${renderLogsTable(window.__logRows, filters)}</div>
   `);
@@ -1039,9 +829,7 @@ async function renderSettings() {
   const timeZoneOptions = timeZones
     .map((zone) => `<option value="${esc(zone.value)}" ${selected('time_timezone', zone.value, timeSettings.timezone || 'Europe/Budapest')}>${esc(zone.label)}</option>`)
     .join('');
-  const main = settingsMainTab();
   const general = settingsGeneralTab();
-  const accounts = settingsAccountsTab();
   const activeCompany = state.companies.find((company) => Number(company.id) === Number(state.settings.activeCompanyId));
   const logoPreview = activeCompany?.logoData
     ? `<img src="${esc(activeCompany.logoData)}" alt="">`
@@ -1209,10 +997,17 @@ async function renderSettings() {
     const labelColumns = applyColumnOrder(labelScope, [
       { key: 'module', label: 'Modul', width: 160, render: (row) => `<input name="module" value="${esc(row.module || '')}">` },
       { key: 'menu', label: 'Menü', width: 180, render: (row) => `<input name="menu" value="${esc(row.menu || '')}">` },
-      { key: 'labelKey', label: 'Kulcs', width: 230, render: (row) => `<input name="labelKey" value="${esc(row.labelKey || row.label_key || '')}">` },
+      {
+        key: 'labelKey',
+        label: 'Kulcs',
+        width: 230,
+        render: (row) => {
+          const labelKey = row.labelKey || row.label_key || '';
+          return `<code class="readonly-key">${esc(labelKey)}</code><input type="hidden" name="labelKey" value="${esc(labelKey)}">`;
+        },
+      },
       { key: 'hu', label: 'Magyar címke', width: 260, render: (row) => `<input name="hu" value="${esc(row.hu || '')}">` },
       { key: 'en', label: 'Angol címke', width: 260, render: (row) => `<input name="en" value="${esc(row.en || '')}">` },
-      { key: 'active', label: 'Aktív', width: 72, className: 'center checkbox-cell', render: (row) => `<input type="checkbox" name="active" value="1" ${row.active === 0 ? '' : 'checked'}>` },
     ]);
     labelsBody = `
       ${settingsHero('Címkék és nyelv', 'Felületi címkék, magyar és angol szövegek, valamint megjelenítési mód kezelése.')}
@@ -1244,7 +1039,7 @@ async function renderSettings() {
               <thead><tr>${labelColumns.map((column) => resizableTh(column.label, column.className || '', { scope: labelScope, key: column.key, width: column.width, reorder: true })).join('')}</tr></thead>
               <tbody>
                 ${window.__uiLabels.map((row) => `
-                  <tr data-ui-label-row data-label-id="${esc(row.id || '')}" data-label-key="${esc(row.labelKey || row.label_key || '')}">
+                  <tr data-ui-label-row data-label-id="${esc(row.id || '')}" data-label-key="${esc(row.labelKey || row.label_key || '')}" data-active="${row.active === 0 ? '0' : '1'}">
                     ${labelColumns.map((column) => `<td class="${esc(column.className || '')}">${column.render(row)}</td>`).join('')}
                   </tr>
                 `).join('')}
@@ -1257,15 +1052,7 @@ async function renderSettings() {
     `;
   }
   let body = '';
-  if (main === 'companies') {
-    body = await companiesBody();
-  } else if (main === 'accounts') {
-    if (accounts === 'users') body = await usersBody();
-    else if (accounts === 'sessions') body = await sessionsBody();
-    else if (accounts === 'locked') body = await usersBody({ lockedOnly: true });
-    else if (accounts === 'logins') body = await loginAttemptsBody();
-    else body = profileBody();
-  } else if (general === 'email') body = emailBody;
+  if (general === 'email') body = emailBody;
   else if (general === 'masters') body = mastersBody;
   else if (general === 'labels') body = labelsBody;
   else body = systemBody;

@@ -153,14 +153,8 @@ function setSettingsTabs({ main, general, accounts } = {}) {
 }
 
 function settingsAliasForPage(page) {
-  const aliases = {
-    settings: { main: state.settingsMainTab || 'general' },
-    companies: { main: 'companies' },
-    users: { accounts: 'users' },
-    sessions: { accounts: 'sessions' },
-    profile: { accounts: 'profile' },
-  };
-  return aliases[page] || null;
+  if (page !== 'settings') return null;
+  return { general: state.settingsGeneralTab || 'system' };
 }
 
 function collectUiLabels(form = document) {
@@ -171,7 +165,9 @@ function collectUiLabels(form = document) {
     labelKey: row.querySelector('[name="labelKey"]')?.value || row.dataset.labelKey || '',
     hu: row.querySelector('[name="hu"]')?.value || '',
     en: row.querySelector('[name="en"]')?.value || '',
-    active: row.querySelector('[name="active"]')?.checked ? 1 : 0,
+    active: row.querySelector('[name="active"]')
+      ? (row.querySelector('[name="active"]').checked ? 1 : 0)
+      : (row.dataset.active === '0' ? 0 : 1),
   })).filter((row) => row.module || row.menu || row.labelKey || row.hu || row.en);
 }
 
@@ -182,7 +178,6 @@ function uiLabelExportRows(labels = window.__uiLabels || []) {
     Kulcs: row.labelKey || row.label_key || '',
     Magyar: row.hu || '',
     English: row.en || '',
-    Aktív: row.active === 0 ? '0' : '1',
   }));
 }
 
@@ -2039,6 +2034,7 @@ document.addEventListener('input', (event) => {
   if (event.target.closest('[data-coa-filter="search"]')) refreshCoaTable(event.target);
   if (event.target.closest('[data-trial-filter]')) refreshTrialBalanceTable(event.target);
   if (event.target.closest('[data-gl-import-list-filter]')) refreshGlImportSessionsTable(event.target);
+  if (event.target.closest('[data-log-filter]')) refreshLogsTable(event.target);
 });
 
 document.addEventListener('focusout', (event) => {

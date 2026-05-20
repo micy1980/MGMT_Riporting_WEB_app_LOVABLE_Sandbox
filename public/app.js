@@ -473,20 +473,20 @@ async function openValidationRulesWindow() {
     {
       key: 'enabled',
       label: 'Aktív',
-      width: 72,
+      width: 64,
       className: 'center checkbox-cell',
       render: (field) => `<input type="checkbox" data-validation-rule-enabled ${field.enabled ? 'checked' : ''}>`,
     },
     {
       key: 'field',
       label: 'Mező',
-      width: 330,
+      width: 270,
       render: (field) => `<strong>${esc(field.label)}</strong>`,
     },
     {
       key: 'severity',
       label: 'Szint',
-      width: 160,
+      width: 150,
       render: (field) => `<select data-validation-rule-severity>${severityOptions(field.severity)}</select>`,
     },
   ];
@@ -524,7 +524,7 @@ async function openValidationRulesWindow() {
       <div class="validation-rule-grid">${sections}</div>
       <div data-window-message class="error-text"></div>
     </section>
-  `, { width: 900, height: 680, preserve: true });
+  `, { width: 1160, height: 620, preserve: true });
 }
 
 registerEventHandlers({

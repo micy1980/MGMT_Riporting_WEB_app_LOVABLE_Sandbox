@@ -1231,6 +1231,11 @@ label {
   margin-top: -4px;
 }
 
+.settings-subtabs-only {
+  width: auto;
+  margin-top: 0;
+}
+
 .settings-tab {
   min-width: 0;
   padding: 7px 13px;
@@ -1441,6 +1446,50 @@ label {
 
 .danger-toolbar {
   justify-content: flex-end;
+}
+
+.labels-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) repeat(3, max-content);
+  gap: 8px;
+  align-items: end;
+}
+
+.labels-toolbar button,
+.labels-toolbar .file-button {
+  min-width: 104px;
+}
+
+.labels-table .readonly-key {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #43576b;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-filter-row th {
+  background: #f6f9fc;
+  border-top: 1px solid #cbd8e4;
+}
+
+.table-filter-row input {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid #b8c8d7;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.logs-table {
+  --grid-row-height: 30px;
+  --grid-control-height: 22px;
 }
 
 .window-layer {
@@ -1841,12 +1890,13 @@ label {
 
 .validation-rule-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .validation-rule-section {
   margin-bottom: 0;
+  overflow: hidden;
 }
 
 .validation-rule-section .panel-title {
@@ -1856,8 +1906,15 @@ label {
   border-bottom: 1px solid #d0dbe5;
 }
 
+.validation-rule-section .table-wrap {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .validation-rules-table {
-  --grid-row-height: 26px;
+  --grid-row-height: 28px;
+  --grid-control-height: 20px;
 }
 
 .validation-rules-table strong {
@@ -1865,6 +1922,13 @@ label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+@media (max-width: 980px) {
+  .validation-rule-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .form-row {
@@ -2975,6 +3039,40 @@ button.row-status {
   padding: 0;
   line-height: 1;
   vertical-align: middle;
+}
+
+.stable-edit-table .compact-actions {
+  display: grid;
+  gap: 5px;
+  align-items: center;
+  margin: 0;
+  min-width: 0;
+}
+
+.stable-edit-table .company-row-actions {
+  grid-template-columns: 54px minmax(70px, 1fr) 74px 94px;
+}
+
+.stable-edit-table .user-row-actions {
+  grid-template-columns: 66px 70px 94px 108px;
+}
+
+.stable-edit-table .compact-actions button,
+.stable-edit-table .compact-actions .file-button {
+  display: inline-grid;
+  place-items: center;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0 7px;
+  line-height: 1;
+}
+
+.company-logo-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stable-edit-table .file-button input[type="file"] {

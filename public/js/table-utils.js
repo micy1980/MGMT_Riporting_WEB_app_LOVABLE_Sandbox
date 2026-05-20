@@ -132,13 +132,28 @@
       `;
     }
 
+    function autoTableScope(headers = []) {
+      const keys = (headers || [])
+        .map((header) => String(header.key || header.label || '').trim())
+        .filter(Boolean);
+      if (!keys.length) return '';
+      return `auto-${keys.join('-')}`
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 80);
+    }
+
     function enhancedTable(headers, rows, empty = 'Nincs megjeleníthető adat.', options = {}) {
       if (empty && typeof empty === 'object') {
         options = empty;
         empty = 'Nincs megjeleníthető adat.';
       }
-      const scope = options.scope || '';
-      const columns = scope ? applyColumnOrder(scope, headers) : headers;
+      const preparedHeaders = (headers || []).map((header, index) => (
+        header.key ? header : { ...header, key: `col_${index}` }
+      ));
+      const scope = options.scope || autoTableScope(preparedHeaders);
+      const columns = scope ? applyColumnOrder(scope, preparedHeaders) : preparedHeaders;
       const tableClass = ['mgm-data-table', options.className || ''].filter(Boolean).join(' ');
       const tableAttrs = [
         scope ? `data-column-scope="${esc(scope)}"` : '',
@@ -156,6 +171,15 @@
           </table>
         </div>
       `;
+    }
+
+    function domColumnKey(label, index) {
+      return String(label || `col_${index}`)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || `col_${index}`;
     }
 
     function applyFixedColumnWidths(tableEl, widths = []) {
@@ -214,7 +238,49 @@
       });
     }
 
+    function enhancePlainTables(root = document) {
+      const host = root.querySelectorAll ? root : document;
+      host.querySelectorAll('table.mgm-data-table').forEach((tableEl, tableIndex) => {
+        const headerRow = Array.from(tableEl.tHead?.rows || []).find((row) => !row.classList.contains('table-filter-row'));
+        const headers = Array.from(headerRow?.children || []).filter((cell) => cell.tagName === 'TH');
+        if (!headers.length) return;
+        const existingScope = headers.find((cell) => cell.dataset.colScope)?.dataset.colScope || '';
+        const generatedScope = autoTableScope(headers.map((cell, index) => ({ key: domColumnKey(cell.textContent, index) })));
+        const scope = tableEl.dataset.columnScope || existingScope || generatedScope || `auto-table-${tableIndex}`;
+        tableEl.dataset.columnScope = scope;
+        headers.forEach((th, index) => {
+          const key = th.dataset.colKey || domColumnKey(th.textContent, index);
+          th.dataset.colKey = key;
+          th.dataset.colScope = scope;
+          if (!th.querySelector('.th-label')) {
+            const label = document.createElement('span');
+            label.className = 'th-label';
+            while (th.firstChild) label.appendChild(th.firstChild);
+            th.appendChild(label);
+          }
+          if (!th.querySelector('[data-col-resizer]')) {
+            const resizer = document.createElement('span');
+            resizer.className = 'col-resizer';
+            resizer.dataset.colResizer = '';
+            th.appendChild(resizer);
+          }
+        });
+        if (!tableEl.querySelector(':scope > colgroup[data-col-freeze]')) {
+          const widths = headers.map((th) => columnPixelWidth(scope, th.dataset.colKey, th.getBoundingClientRect().width || th.offsetWidth || 120) || 120);
+          applyFixedColumnWidths(tableEl, widths);
+        }
+      });
+    }
+
     function setupColumnResize(root = document) {
+      enhancePlainTables(root);
+      if (root === document && window.MutationObserver) {
+        const observer = new MutationObserver((mutations) => {
+          const hasAddedElements = mutations.some((mutation) => Array.from(mutation.addedNodes || []).some((node) => node.nodeType === 1));
+          if (hasAddedElements) enhancePlainTables(document);
+        });
+        observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+      }
       root.addEventListener('pointerdown', (event) => {
         const resizer = event.target.closest('[data-col-resizer]');
         if (!resizer) return;
