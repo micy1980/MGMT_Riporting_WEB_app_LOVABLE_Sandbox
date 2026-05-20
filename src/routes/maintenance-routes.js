@@ -315,6 +315,14 @@ async function handleLogRoutes({
       db.exec('ROLLBACK');
       throw err;
     }
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'security',
+      action: 'delete_visible_logs',
+      details: `Torolt naplok: ${ids.length}; tipus: ${requestedType}; kor: ${scope}; ceg: ${companyId}`,
+    });
     ok(res, { deleted: ids.length, scope });
     return true;
   }
@@ -329,6 +337,15 @@ async function handleLogRoutes({
       throw httpError(403, 'FORBIDDEN', 'Ezt a naplót nem törölheted.');
     }
     db.prepare('DELETE FROM event_log WHERE id = ?').run(id);
+    logEvent({
+      companyId: row.companyId,
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'security',
+      action: 'delete_log_entry',
+      details: `Torolt naplo id: ${id}`,
+    });
     ok(res, { deleted: 1 });
     return true;
   }

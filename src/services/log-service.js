@@ -61,7 +61,7 @@ function logAuditChanges({
 
 function logTypeFor(module, action, severity = 'INFO') {
   if (severity === 'ERROR' || module === 'server' || module === 'backup') return 'system';
-  if (module === 'auth' || module === 'license') return 'security';
+  if (module === 'auth' || module === 'license' || module === 'security') return 'security';
   if (module === 'validation') return 'validation';
   if (['coa', 'gl', 'budget', 'templates'].includes(module) || action === 'import') return 'import';
   if (['master_data', 'summary_rules'].includes(module)) return 'master';
