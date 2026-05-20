@@ -1913,8 +1913,18 @@ label {
 }
 
 .validation-rules-table {
-  --grid-row-height: 28px;
-  --grid-control-height: 20px;
+  --grid-row-height: 32px;
+  --grid-control-height: 24px;
+}
+
+.validation-rules-table th,
+.validation-rules-table td {
+  padding: 0 9px;
+  line-height: 1.2;
+}
+
+.validation-rules-table .th-label {
+  line-height: 30px;
 }
 
 .validation-rules-table strong {
@@ -1923,6 +1933,22 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
+  line-height: 30px;
+}
+
+.validation-rules-table select {
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.validation-rules-table input[type="checkbox"] {
+  width: 18px !important;
+  min-width: 18px !important;
+  max-width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  max-height: 18px !important;
 }
 
 @media (max-width: 980px) {

@@ -1743,6 +1743,11 @@ document.addEventListener('click', async (event) => {
 });
 
 document.addEventListener('change', async (event) => {
+  if (event.target.closest('[data-log-filter]')) {
+    refreshLogsTable(event.target);
+    return;
+  }
+
   const companyLogoFile = event.target.closest('[data-company-logo-file]');
   if (companyLogoFile) {
     const file = companyLogoFile.files?.[0];
@@ -2035,6 +2040,10 @@ document.addEventListener('input', (event) => {
   if (event.target.closest('[data-trial-filter]')) refreshTrialBalanceTable(event.target);
   if (event.target.closest('[data-gl-import-list-filter]')) refreshGlImportSessionsTable(event.target);
   if (event.target.closest('[data-log-filter]')) refreshLogsTable(event.target);
+});
+
+document.addEventListener('keyup', (event) => {
+  if (event.key === 'Enter' && event.target.closest('[data-log-filter]')) refreshLogsTable(event.target);
 });
 
 document.addEventListener('focusout', (event) => {

@@ -713,11 +713,31 @@ function logFilterText(row, key) {
   return row[key] ?? '';
 }
 
+function normalizeLogFilterText(value) {
+  return String(value ?? '')
+    .trim()
+    .toLocaleLowerCase('hu-HU')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function logWildcardMatch(value, pattern) {
+  const text = normalizeLogFilterText(value);
+  const raw = normalizeLogFilterText(pattern);
+  if (!raw) return true;
+  if (!/[*?]/.test(raw)) return text.includes(raw);
+  const escaped = raw
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  return new RegExp(`^${escaped}$`, 'i').test(text);
+}
+
 function logRowsVisible(row, filters = {}) {
   return Object.entries(filters || {}).every(([key, value]) => {
     const needle = String(value || '').trim();
     if (!needle) return true;
-    return wildcardMatch(String(logFilterText(row, key) || ''), needle);
+    return logWildcardMatch(logFilterText(row, key), needle);
   });
 }
 
@@ -736,7 +756,7 @@ function renderLogsTable(rows = [], filters = {}) {
           <tr class="table-filter-row">
             ${columns.map((column) => {
               if (!filterableColumns.has(column.key)) return `<th class="${esc(column.className || '')}"></th>`;
-              return `<th class="${esc(column.className || '')}"><input data-log-filter="${esc(column.key)}" value="${esc(filters[column.key] || '')}" placeholder="${esc(column.label)}"></th>`;
+              return `<th class="${esc(column.className || '')}"><input data-log-filter="${esc(column.key)}" value="${esc(filters[column.key] || '')}" placeholder="${esc(column.label)}" title="Szűrés: részlet vagy wildcard, pl. *admin*"></th>`;
             }).join('')}
           </tr>
         </thead>
@@ -749,7 +769,7 @@ function renderLogsTable(rows = [], filters = {}) {
 }
 
 function refreshLogsTable(source = document) {
-  const root = source?.closest?.('.window-page') || document;
+  const root = source?.closest?.('.logs-page, .window-page, .mgm-window-content, #content') || document;
   const activeFilter = source?.matches?.('[data-log-filter]') ? source.dataset.logFilter : '';
   const selectionStart = Number.isFinite(source?.selectionStart) ? source.selectionStart : null;
   const selectionEnd = Number.isFinite(source?.selectionEnd) ? source.selectionEnd : selectionStart;
@@ -809,13 +829,15 @@ async function renderLogs() {
   ];
   window.__logTableHeaders = logTableHeaders;
   content(`
-    ${pageHead('Naplók', 'Események és audit műveletek.')}
-    ${scopeButtons}
-    <div class="toolbar">
-      ${logTypes.map(([type, label]) => `<button type="button" class="${state.logType === type ? '' : 'secondary'}" data-log-type="${type}">${label}</button>`).join('')}
-    </div>
-    ${deleteToolbar}
-    <div data-log-table>${renderLogsTable(window.__logRows, filters)}</div>
+    <section class="window-page logs-page">
+      ${pageHead('Naplók', 'Események és audit műveletek.')}
+      ${scopeButtons}
+      <div class="toolbar">
+        ${logTypes.map(([type, label]) => `<button type="button" class="${state.logType === type ? '' : 'secondary'}" data-log-type="${type}">${label}</button>`).join('')}
+      </div>
+      ${deleteToolbar}
+      <div data-log-table>${renderLogsTable(window.__logRows, filters)}</div>
+    </section>
   `);
 }
 
