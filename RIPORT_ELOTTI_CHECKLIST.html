@@ -907,7 +907,88 @@
     </section>
 
     <section>
-      <h2>11. Riport Építés Előfeltételei</h2>
+      <h2>11. Beállítások, Nyelv És Felület Egységesítés</h2>
+      <div class="section-body">
+        <div class="decision">
+          <strong>Döntés:</strong> a riport fejlesztése előtt az admin és beállítási felületeknek egységes szerkezetben, stabil táblázatokkal, magyar/angol címkerendszerrel és használható témaváltással kell működniük.
+        </div>
+        <table class="checklist">
+          <thead>
+            <tr>
+              <th>Kész</th>
+              <th>Prioritás</th>
+              <th>Terület</th>
+              <th>Feladat</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Beállítások struktúra</td>
+              <td>A Beállítások ablak új szerkezete legyen tiszta: Általános, Vállalatok, Fiókok. Az Általános alatt Rendszer, Email beállításai és Törzsadatok; a Fiókok alatt Saját profil, Felhasználók, Aktív sessionök, Zárolt fiókok és Login kísérletek.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Beállítások UX</td>
+              <td>A felesleges felső fülsávok kerüljenek ki a beállítások, vállalatok és felhasználók felületeiről ott, ahol már külön belső navigáció vagy ablakcím van. A kezdő ablakméret minden admin ablaknál akkora legyen, hogy az alap tartalom ne essen szét.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Vállalatok</td>
+              <td>A Vállalatok ablak kapjon normalizált méretet, rendezett gombelhelyezést, állítható oszlopszélességet, logo feltöltés/törlés logikát, valamint cégmódosítás és cégtörlés naplózást.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Fiókok</td>
+              <td>Felhasználók, aktív sessionök, zárolt fiókok és login kísérletek egységes táblázatos felületet kapjanak, állítható oszlopokkal, egységes badge-ekkel és admin műveletekkel.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Naplók</td>
+              <td>Naplókban minden oszlopra legyen szűrés. A látható naplók törlése megerősítéssel fusson, és maga a törlés is audit/security naplóba kerüljön.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Validációs szabályok</td>
+              <td>A validációs szabályok ablakban a checkbox méret és igazítás egyezzen a többi modullal. A mezőnév alatt ne jelenjen meg technikai kulcs, és a két táblában a Szint oszlop vizuálisan legyen egymáshoz igazítva.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Címkerendszer</td>
+              <td>Legyen admin felület a rendszer összes UI címkéjéhez modulonként és menüpontonként. A magyar címke szerkeszthető legyen, mellé angol megfelelő tartozzon, és a címkék export/import funkcióval kezelhetők legyenek.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p0">P0</span></td>
+              <td>Nyelv</td>
+              <td>Legyen nyelvválasztó legalább magyar és angol nyelvvel. A kiválasztott nyelv user vagy rendszer beállításként tárolódjon, és minden új UI címke UTF-8 kompatibilisen, ékezethelyesen jelenjen meg.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Téma</td>
+              <td>Nappali és éjszakai mód legyen választható. A témaváltás ne törje a táblázatokat, checkboxokat, státusz badge-eket, ablakfejléceket és alsó státuszsávot.</td>
+            </tr>
+            <tr>
+              <td><input type="checkbox"></td>
+              <td><span class="tag p1">P1</span></td>
+              <td>Táblázatok</td>
+              <td>Minden menüben és admin ablakban legyen kézzel állítható oszlopszélesség. A táblázatok ne villogjanak, ne változzon sormagasság vagy oszlopszélesség szerkesztés közben, és a checkbox/státusz elemek közép-középre legyenek igazítva.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>12. Riport Építés Előfeltételei</h2>
       <div class="section-body">
         <div class="decision">
           <strong>Javasolt sorrend:</strong> előbb admin/rendszerbiztonság, adatbiztonság és validáció, utána törzsadat és főkönyvi kivonat stabilizálása, csak ezután jöjjön a tényleges Management/Konszi riport felület.
@@ -970,7 +1051,7 @@
     </section>
 
     <section>
-      <h2>12. Későbbi, Nem Riport-Blokkoló Kör</h2>
+      <h2>13. Későbbi, Nem Riport-Blokkoló Kör</h2>
       <div class="section-body grid-two">
         <div>
           <p class="phase">Adatkapcsolatok</p>
