@@ -36,6 +36,7 @@ function logAuditChanges({
   table,
   entityKey,
   action = 'update',
+  module = 'master_data',
   before = {},
   after = {},
   fields = [],
@@ -50,7 +51,7 @@ function logAuditChanges({
       userId: user?.id || null,
       username: user?.username || '',
       severity: 'AUDIT',
-      module: 'master_data',
+      module,
       action,
       details: `Tábla: ${table}; Kulcs: ${entityKey}; Mező: ${field.label || field.key}; Régi: "${auditValue(oldValue, field)}"; Új: "${auditValue(newValue, field)}"`,
     });
@@ -65,7 +66,7 @@ function logTypeFor(module, action, severity = 'INFO') {
   if (module === 'validation') return 'validation';
   if (['coa', 'gl', 'budget', 'templates'].includes(module) || action === 'import') return 'import';
   if (['master_data', 'summary_rules'].includes(module)) return 'master';
-  if (['admin', 'users', 'companies', 'settings'].includes(module)) return 'admin';
+  if (['admin', 'users', 'companies', 'settings', 'permissions'].includes(module)) return 'admin';
   return 'system';
 }
 

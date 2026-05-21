@@ -291,6 +291,24 @@ function importedUiLabelsFromRows(rows) {
   })).filter((row) => row.labelKey);
 }
 
+const UI_SETTING_AUDIT_FIELDS = [
+  { key: 'uiLanguage', label: 'Nyelv' },
+  { key: 'uiTheme', label: 'Megjelenítés' },
+];
+
+const UI_LABEL_AUDIT_FIELDS = [
+  { key: 'module', label: 'Modul' },
+  { key: 'menu', label: 'Menü' },
+  { key: 'hu', label: 'Magyar címke' },
+  { key: 'en', label: 'Angol címke' },
+  { key: 'active', label: 'Aktív', boolean: true },
+];
+
+const VALIDATION_RULE_AUDIT_FIELDS = [
+  { key: 'enabled', label: 'Aktív', boolean: true },
+  { key: 'severity', label: 'Szint' },
+];
+
 const REPORT_GROUP_AUDIT_FIELDS = [
   { key: 'name', label: 'Megnevezés' },
   { key: 'active', label: 'Aktív', boolean: true },
@@ -307,6 +325,61 @@ const REPORT_CODE_AUDIT_FIELDS = [
   { key: 'group3_required', label: 'Csoport3 kötelező', boolean: true },
   { key: 'active', label: 'Aktív', boolean: true },
 ];
+
+const SUMMARY_RULE_AUDIT_FIELDS = [
+  { key: 'name', label: 'Név' },
+  { key: 'rule_type', label: 'Szabály típusa' },
+  { key: 'column_name', label: 'Oszlop' },
+  { key: 'operator', label: 'Operátor' },
+  { key: 'match_value', label: 'Érték' },
+  { key: 'active', label: 'Aktív', boolean: true },
+];
+
+function uiLabelMap(rows = []) {
+  return new Map((rows || []).map((row) => [row.labelKey, row]));
+}
+
+function logUiLabelAudits({ companyId, user, beforeRows, afterRows, labelKeys, action }) {
+  const beforeMap = uiLabelMap(beforeRows);
+  const afterMap = uiLabelMap(afterRows);
+  [...new Set((labelKeys || []).filter(Boolean))].forEach((labelKey) => {
+    logAuditChanges({
+      companyId,
+      user,
+      module: 'settings',
+      table: 'ui_labels',
+      entityKey: labelKey,
+      action,
+      before: beforeMap.get(labelKey) || {},
+      after: afterMap.get(labelKey) || {},
+      fields: UI_LABEL_AUDIT_FIELDS,
+    });
+  });
+}
+
+function validationRuleAuditMap(payload = {}) {
+  const map = new Map();
+  Object.entries(payload.scopes || {}).forEach(([scope, scopeData]) => {
+    (scopeData.fields || []).forEach((field) => {
+      map.set(`${scope}:${field.key}`, {
+        scope,
+        fieldKey: field.key,
+        enabled: field.enabled ? 1 : 0,
+        severity: field.severity,
+      });
+    });
+  });
+  return map;
+}
+
+function summaryRuleAuditRow(companyId, value, by = 'id') {
+  const column = by === 'name' ? 'name' : 'id';
+  return db.prepare(`
+    SELECT id, name, rule_type, column_name, operator, match_value, active
+    FROM summary_rules
+    WHERE company_id = ? AND ${column} = ?
+  `).get(companyId, value) || null;
+}
 
 function reportGroupAuditRow(companyId, structureType, groupLevel, code) {
   return db.prepare(`
@@ -398,6 +471,7 @@ async function handleSetupRoutes({
     const name = String(required(body.name, 'name')).trim();
     const companyId = activeCompanyId();
     const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
+    const before = summaryRuleAuditRow(companyId, name, 'name');
     db.prepare(`
       INSERT INTO summary_rules (company_id, name, rule_type, column_name, operator, match_value, active, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -420,7 +494,18 @@ async function handleSetupRoutes({
       nowIso(),
       nowIso()
     );
-    logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'summary_rules', action: 'save', details: name });
+    const after = summaryRuleAuditRow(companyId, name, 'name');
+    logAuditChanges({
+      companyId,
+      user,
+      module: 'summary_rules',
+      table: 'summary_rules',
+      entityKey: name,
+      action: before ? 'summary_rule_update' : 'summary_rule_create',
+      before,
+      after,
+      fields: SUMMARY_RULE_AUDIT_FIELDS,
+    });
     ok(res, { rules: listSummaryRules(false, companyId) });
     return true;
   }
@@ -429,8 +514,19 @@ async function handleSetupRoutes({
     const id = asNumber(route.split('/').pop(), 'id');
     const companyId = activeCompanyId();
     const user = requirePermission(req, 'coa', 'delete', { companyId, companyMode: 'manage' });
+    const before = summaryRuleAuditRow(companyId, id);
     db.prepare('DELETE FROM summary_rules WHERE id = ? AND company_id = ?').run(id, companyId);
-    logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'summary_rules', action: 'delete', details: String(id) });
+    logAuditChanges({
+      companyId,
+      user,
+      module: 'summary_rules',
+      table: 'summary_rules',
+      entityKey: before?.name || String(id),
+      action: 'summary_rule_delete',
+      before,
+      after: {},
+      fields: SUMMARY_RULE_AUDIT_FIELDS,
+    });
     ok(res, { rules: listSummaryRules(false, companyId) });
     return true;
   }
@@ -450,13 +546,42 @@ async function handleSetupRoutes({
   if (route === '/api/ui-labels' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
+    const companyId = activeCompanyId();
+    const beforeSettings = {
+      uiLanguage: getSetting('ui_language', 'hu'),
+      uiTheme: getSetting('ui_theme', 'light'),
+    };
+    const beforeLabels = listUiLabels();
     if (body.settings) {
       if (body.settings.uiLanguage !== undefined) setSetting('ui_language', body.settings.uiLanguage === 'en' ? 'en' : 'hu');
       if (body.settings.uiTheme !== undefined) setSetting('ui_theme', body.settings.uiTheme === 'dark' ? 'dark' : 'light');
     }
     const labels = saveUiLabels(body.labels || [], user.username);
+    const afterSettings = {
+      uiLanguage: getSetting('ui_language', 'hu'),
+      uiTheme: getSetting('ui_theme', 'light'),
+    };
+    logAuditChanges({
+      companyId,
+      user,
+      module: 'settings',
+      table: 'settings',
+      entityKey: 'ui',
+      action: 'ui_settings_update',
+      before: beforeSettings,
+      after: afterSettings,
+      fields: UI_SETTING_AUDIT_FIELDS,
+    });
+    logUiLabelAudits({
+      companyId,
+      user,
+      beforeRows: beforeLabels,
+      afterRows: labels,
+      labelKeys: (Array.isArray(body.labels) ? body.labels : []).map((row) => String(row.labelKey || row.label_key || '').trim()),
+      action: 'ui_label_update',
+    });
     logEvent({
-      companyId: activeCompanyId(),
+      companyId,
       userId: user.id,
       username: user.username,
       severity: 'AUDIT',
@@ -477,11 +602,21 @@ async function handleSetupRoutes({
   if (route === '/api/ui-labels/import' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
+    const companyId = activeCompanyId();
+    const beforeLabels = listUiLabels();
     const importTable = getImportTableFromBody(body);
     const imported = importedUiLabelsFromRows(importTable.rows || []);
     const labels = saveUiLabels(imported, user.username);
+    logUiLabelAudits({
+      companyId,
+      user,
+      beforeRows: beforeLabels,
+      afterRows: labels,
+      labelKeys: imported.map((row) => row.labelKey),
+      action: 'ui_label_import',
+    });
     logEvent({
-      companyId: activeCompanyId(),
+      companyId,
       userId: user.id,
       username: user.username,
       severity: 'AUDIT',
@@ -515,7 +650,23 @@ async function handleSetupRoutes({
     const body = await parseBody(req);
     const companyId = activeCompanyId();
     const user = requirePermission(req, 'validationRules', 'edit', { companyId });
+    const before = listValidationRules(companyId);
     const result = saveValidationRules(companyId, body.rules || [], user.id);
+    const beforeMap = validationRuleAuditMap(before);
+    const afterMap = validationRuleAuditMap(result);
+    [...new Set((body.rules || []).map((rule) => `${String(rule.scope || '').trim().toUpperCase()}:${String(rule.fieldKey || rule.field_key || '').trim()}`))].forEach((key) => {
+      logAuditChanges({
+        companyId,
+        user,
+        module: 'validation',
+        table: 'validation_rules',
+        entityKey: key,
+        action: 'validation_rule_update',
+        before: beforeMap.get(key) || {},
+        after: afterMap.get(key) || {},
+        fields: VALIDATION_RULE_AUDIT_FIELDS,
+      });
+    });
     logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'validation', action: 'save_rules', details: `${(body.rules || []).length} szabaly` });
     ok(res, result);
     return true;

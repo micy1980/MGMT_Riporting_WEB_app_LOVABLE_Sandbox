@@ -6,7 +6,7 @@ const { sha256 } = require('../security');
 const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
 const { isGlobalSaUsername, parseCookies, settingNumber, cleanupStaleSessions } = require('../services/auth-service');
 const { getSetting, setSetting } = require('../services/settings-service');
-const { logEvent } = require('../services/log-service');
+const { logEvent, logAuditChanges } = require('../services/log-service');
 const { clearCompanyYearData, dataCounts, companyDeleteCounts } = require('../services/admin-maintenance-service');
 const { seedMasterData, seedSummaryRules } = require('../services/seed-service');
 const { seedValidationRules } = require('../services/validation-rule-service');
@@ -47,6 +47,46 @@ function canManageTargetUser(currentUser, targetUser, requestedRole = targetUser
 function currentTokenHash(req) {
   const token = parseCookies(req).mgm_session;
   return token ? sha256(token) : '';
+}
+
+const COMPANY_AUDIT_FIELDS = [
+  { key: 'code', label: 'Kód' },
+  { key: 'name', label: 'Név' },
+  { key: 'fiscal_year_start', label: 'Pénzügyi év kezdőhónap' },
+  { key: 'base_currency', label: 'Alapdeviza' },
+  { key: 'logo_file_name', label: 'Logo fájl' },
+  { key: 'active', label: 'Aktív', boolean: true },
+];
+
+const USER_AUDIT_FIELDS = [
+  { key: 'username', label: 'Felhasználónév' },
+  { key: 'display_name', label: 'Név' },
+  { key: 'email', label: 'Email' },
+  { key: 'role', label: 'Szerepkör' },
+  { key: 'active', label: 'Aktív', boolean: true },
+  { key: 'must_change_password', label: 'Jelszócsere kötelező', boolean: true },
+  { key: 'failed_attempts', label: 'Hibás login' },
+  { key: 'locked_until', label: 'Zárolva eddig' },
+  { key: 'password_changed_at', label: 'Jelszó módosítva' },
+];
+
+const USER_UNLOCK_AUDIT_FIELDS = USER_AUDIT_FIELDS.filter((field) => ['failed_attempts', 'locked_until'].includes(field.key));
+const USER_PASSWORD_AUDIT_FIELDS = USER_AUDIT_FIELDS.filter((field) => ['must_change_password', 'failed_attempts', 'locked_until', 'password_changed_at'].includes(field.key));
+
+function companyAuditRow(id) {
+  return db.prepare(`
+    SELECT id, code, name, fiscal_year_start, base_currency, logo_file_name, active
+    FROM companies
+    WHERE id = ?
+  `).get(id) || null;
+}
+
+function userAuditRow(id) {
+  return db.prepare(`
+    SELECT id, username, display_name, email, role, active, must_change_password, failed_attempts, locked_until, password_changed_at
+    FROM users
+    WHERE id = ?
+  `).get(id) || null;
 }
 
 async function handleAdminRoutes({
@@ -148,7 +188,18 @@ async function handleAdminRoutes({
     seedMasterData(info.lastInsertRowid);
     seedSummaryRules(info.lastInsertRowid);
     seedValidationRules(info.lastInsertRowid);
-    logEvent({ companyId: info.lastInsertRowid, userId: user.id, username: user.username, severity: 'AUDIT', module: 'companies', action: 'create', details: body.code });
+    const after = companyAuditRow(info.lastInsertRowid);
+    logAuditChanges({
+      companyId: info.lastInsertRowid,
+      user,
+      module: 'companies',
+      table: 'companies',
+      entityKey: after?.code || body.code,
+      action: 'company_create',
+      before: {},
+      after,
+      fields: COMPANY_AUDIT_FIELDS,
+    });
     ok(res, { companies: visibleCompaniesForUser(user, false) });
     return true;
   }
@@ -157,6 +208,7 @@ async function handleAdminRoutes({
     const id = asNumber(route.split('/').pop(), 'id');
     const user = requirePermission(req, 'companies', 'edit', { companyId: id });
     const body = await parseBody(req);
+    const before = companyAuditRow(id);
     db.prepare(`
       UPDATE companies
       SET code = ?, name = ?, fiscal_year_start = ?, base_currency = ?, logo_file_name = ?, logo_data = ?, active = ?, updated_at = ?
@@ -172,7 +224,18 @@ async function handleAdminRoutes({
       nowIso(),
       id
     );
-    logEvent({ companyId: id, userId: user.id, username: user.username, severity: 'AUDIT', module: 'companies', action: 'update', details: String(id) });
+    const after = companyAuditRow(id);
+    logAuditChanges({
+      companyId: id,
+      user,
+      module: 'companies',
+      table: 'companies',
+      entityKey: before?.code || after?.code || String(id),
+      action: 'company_update',
+      before,
+      after,
+      fields: COMPANY_AUDIT_FIELDS,
+    });
     ok(res, { companies: visibleCompaniesForUser(user, false) });
     return true;
   }
@@ -182,6 +245,7 @@ async function handleAdminRoutes({
     const user = requirePermission(req, 'companies', 'delete', { companyId: id });
     const company = db.prepare('SELECT id, code, name FROM companies WHERE id = ?').get(id);
     if (!company) throw httpError(404, 'COMPANY_NOT_FOUND', 'A kiválasztott cég nem található.');
+    const before = companyAuditRow(id);
     const companyCount = db.prepare('SELECT COUNT(*) AS total FROM companies').get().total;
     if (companyCount <= 1) throw httpError(400, 'LAST_COMPANY', 'Az utolsó cég nem törölhető.');
     const counts = companyDeleteCounts(id);
@@ -215,6 +279,17 @@ async function handleAdminRoutes({
       module: 'companies',
       action: 'delete',
       details: `${company.code}: ${JSON.stringify(counts)}`,
+    });
+    logAuditChanges({
+      companyId: null,
+      user,
+      module: 'companies',
+      table: 'companies',
+      entityKey: company.code,
+      action: 'company_delete',
+      before,
+      after: {},
+      fields: COMPANY_AUDIT_FIELDS,
     });
     ok(res, { deleted: true, company, counts, safetyBackup: safetyBackup?.file || '', activeCompanyId: nextCompany?.id || activeCompanyId, companies: visibleCompaniesForUser(user, false) });
     return true;
@@ -261,7 +336,7 @@ async function handleAdminRoutes({
     }
     const password = String(body.password || 'Temp1234!');
     validatePasswordPolicy(password);
-    db.prepare(`
+    const info = db.prepare(`
       INSERT INTO users (username, display_name, email, role, password_hash, must_change_password, active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
     `).run(
@@ -274,7 +349,17 @@ async function handleAdminRoutes({
       nowIso(),
       nowIso()
     );
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'users', action: 'create', details: username });
+    const after = userAuditRow(info.lastInsertRowid);
+    logAuditChanges({
+      user,
+      module: 'users',
+      table: 'users',
+      entityKey: after?.username || username,
+      action: 'user_create',
+      before: {},
+      after,
+      fields: USER_AUDIT_FIELDS,
+    });
     ok(res, {});
     return true;
   }
@@ -289,6 +374,7 @@ async function handleAdminRoutes({
     if (!canManageTargetUser(user, target, requestedRole)) throw httpError(403, 'FORBIDDEN', 'Ehhez nincs jogosultsagod.');
     const active = body.active === false || body.active === 'false' || body.active === '0' ? 0 : 1;
     if (!active && Number(user.id) === Number(id)) throw httpError(400, 'SELF_DISABLE', 'A saját fiókodat nem inaktiválhatod.');
+    const before = userAuditRow(id);
     db.prepare(`
       UPDATE users
       SET display_name = ?, email = ?, role = ?, active = ?, must_change_password = ?, updated_at = ?
@@ -302,7 +388,17 @@ async function handleAdminRoutes({
       nowIso(),
       id
     );
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'users', action: 'update', details: target.username });
+    const after = userAuditRow(id);
+    logAuditChanges({
+      user,
+      module: 'users',
+      table: 'users',
+      entityKey: target.username,
+      action: 'user_update',
+      before,
+      after,
+      fields: USER_AUDIT_FIELDS,
+    });
     ok(res, {});
     return true;
   }
@@ -313,8 +409,19 @@ async function handleAdminRoutes({
     const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!target || isGlobalSaUsername(target.username)) throw httpError(404, 'USER_NOT_FOUND', 'A felhasznalo nem talalhato.');
     if (!canManageTargetUser(user, target)) throw httpError(403, 'FORBIDDEN', 'Ehhez nincs jogosultsagod.');
+    const before = userAuditRow(id);
     db.prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = ? WHERE id = ?').run(nowIso(), id);
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'users', action: 'unlock', details: target.username });
+    const after = userAuditRow(id);
+    logAuditChanges({
+      user,
+      module: 'users',
+      table: 'users',
+      entityKey: target.username,
+      action: 'user_unlock',
+      before,
+      after,
+      fields: USER_UNLOCK_AUDIT_FIELDS,
+    });
     ok(res, {});
     return true;
   }
@@ -328,14 +435,26 @@ async function handleAdminRoutes({
     const body = await parseBody(req);
     const next = String(required(body.password, 'password'));
     validatePasswordPolicy(next);
+    const before = userAuditRow(id);
     db.prepare(`
       UPDATE users
       SET password_hash = ?, must_change_password = 1, failed_attempts = 0, locked_until = NULL, password_changed_at = ?, updated_at = ?
       WHERE id = ?
     `).run(hashPassword(next), nowIso(), nowIso(), id);
-    db.prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ?, revoke_reason = ? WHERE user_id = ? AND revoked_at IS NULL')
+    const revoked = db.prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ?, revoke_reason = ? WHERE user_id = ? AND revoked_at IS NULL')
       .run(nowIso(), user.id || null, 'password_reset', id);
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'users', action: 'reset_password', details: target.username });
+    const after = userAuditRow(id);
+    logAuditChanges({
+      user,
+      module: 'users',
+      table: 'users',
+      entityKey: target.username,
+      action: 'password_reset',
+      before,
+      after,
+      fields: USER_PASSWORD_AUDIT_FIELDS,
+    });
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'users', action: 'reset_password_sessions', details: `Felhasználó: ${target.username}; lezárt session: ${revoked.changes}` });
     ok(res, {});
     return true;
   }
@@ -348,7 +467,7 @@ async function handleAdminRoutes({
     if (!canManageTargetUser(user, target)) throw httpError(403, 'FORBIDDEN', 'Ehhez nincs jogosultsagod.');
     const result = db.prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ?, revoke_reason = ? WHERE user_id = ? AND revoked_at IS NULL')
       .run(nowIso(), user.id || null, 'admin_user_revoke', id);
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'auth', action: 'revoke_user_sessions', details: `${target.username}: ${result.changes}` });
+    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'auth', action: 'revoke_user_sessions', details: `Felhasználó: ${target.username}; role: ${target.role}; lezárt session: ${result.changes}` });
     ok(res, { revoked: result.changes });
     return true;
   }
@@ -412,7 +531,14 @@ async function handleAdminRoutes({
     }
     db.prepare('UPDATE sessions SET revoked_at = ?, revoked_by = ?, revoke_reason = ? WHERE token_hash = ?')
       .run(nowIso(), user.id || null, 'admin_revoke', tokenHash);
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'auth', action: 'revoke_session', details: session.username });
+    logEvent({
+      userId: user.id,
+      username: user.username,
+      severity: 'AUDIT',
+      module: 'auth',
+      action: 'revoke_session',
+      details: `Felhasználó: ${session.username}; role: ${session.role}; IP: ${session.ip_address || '-'}; lejárat: ${session.expires_at || '-'}`,
+    });
     ok(res, { revoked: 1 });
     return true;
   }

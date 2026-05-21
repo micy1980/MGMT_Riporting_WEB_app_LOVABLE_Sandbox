@@ -6,7 +6,7 @@ const { db } = require('../db');
 const { randomId, hmac } = require('../security');
 const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
 const { getSetting, setSetting, activeCompanyId } = require('../services/settings-service');
-const { logEvent, visibleLogRowsFor, canViewAllCompanyLogs } = require('../services/log-service');
+const { logEvent, logAuditChanges, visibleLogRowsFor, canViewAllCompanyLogs } = require('../services/log-service');
 const { getLicense, parseLicense } = require('../services/license-service');
 const { TIME_ZONES, getTimeSettings, saveTimeSettings, syncTimeServer } = require('../services/time-service');
 const { requirePermission } = require('../services/permission-service');
@@ -95,6 +95,50 @@ function backupSettingChangeDetails(before, after) {
     .filter(([key]) => String(before[key] ?? '') !== String(after[key] ?? ''))
     .map(([key, label]) => `${label}: ${before[key] ?? ''} -> ${after[key] ?? ''}`)
     .join('; ') || 'Nincs változás.';
+}
+
+const SETTING_LABELS = {
+  active_company_id: 'Aktív cég',
+  active_year: 'Aktív év',
+  display_currency: 'Megjelenítési deviza',
+  fx_rate_type: 'Árfolyam típus',
+  unit_divisor: 'Egység',
+  ui_language: 'Nyelv',
+  ui_theme: 'Megjelenítés',
+  session_idle_minutes: 'Inaktív timeout perc',
+  session_absolute_hours: 'Abszolút session óra',
+  login_max_failed_attempts: 'Hibás login limit',
+  login_lock_minutes: 'Zárolás perc',
+  login_auto_unlock: 'Auto feloldás',
+  password_min_length: 'Jelszó min. hossz',
+  password_require_complexity: 'Jelszó komplexitás',
+  time_source: 'Időforrás',
+  time_timezone: 'Időzóna',
+  time_dst_auto: 'Nyári időszámítás',
+  time_server_url: 'Timeserver cím',
+};
+
+function settingsSnapshot(keys = []) {
+  const uniqueKeys = [...new Set((keys || []).map((key) => String(key || '').trim()).filter(Boolean))];
+  if (!uniqueKeys.length) return {};
+  const placeholders = uniqueKeys.map(() => '?').join(', ');
+  const rows = db.prepare(`SELECT key, value FROM settings WHERE key IN (${placeholders})`).all(...uniqueKeys);
+  const map = new Map(rows.map((row) => [row.key, row.value]));
+  return Object.fromEntries(uniqueKeys.map((key) => [key, map.get(key) ?? '']));
+}
+
+function logSettingsAudit({ user, keys, before, after, action = 'settings_update' }) {
+  const normalizedKeys = [...new Set((keys || []).map((key) => String(key || '').trim()).filter(Boolean))];
+  logAuditChanges({
+    user,
+    module: 'settings',
+    table: 'settings',
+    entityKey: 'global',
+    action,
+    before,
+    after,
+    fields: normalizedKeys.map((key) => ({ key, label: SETTING_LABELS[key] || key })),
+  });
 }
 
 async function handleBackupRoutes({ req, res, url, method, route }) {
@@ -412,7 +456,11 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/time-settings/sync' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
+    const timeSettingKeys = body.settings && typeof body.settings === 'object' ? Object.keys(body.settings) : [];
+    const before = settingsSnapshot(timeSettingKeys);
     if (body.settings && typeof body.settings === 'object') saveTimeSettings(body.settings);
+    const after = settingsSnapshot(timeSettingKeys);
+    logSettingsAudit({ user, keys: timeSettingKeys, before, after, action: 'time_settings_update' });
     try {
       const result = await syncTimeServer();
       logEvent({
@@ -448,8 +496,12 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/settings' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
-    Object.entries(body.settings || {}).forEach(([key, value]) => setSetting(key, value));
-    logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'settings', action: 'update', details: 'Beállítások mentve' });
+    const entries = Object.entries(body.settings || {});
+    const keys = entries.map(([key]) => key);
+    const before = settingsSnapshot(keys);
+    entries.forEach(([key, value]) => setSetting(key, value));
+    const after = settingsSnapshot(keys);
+    logSettingsAudit({ user, keys, before, after });
     ok(res, {});
     return true;
   }

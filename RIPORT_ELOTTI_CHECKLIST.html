@@ -819,7 +819,7 @@
         <div class="decision">
           <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek. A következő kör fókusza: jogosultsági mátrix, naplózás keményítése, SMTP/email, session-security finomhangolás és 2FA-kompatibilis struktúra.
         </div>
-        <p class="note"><strong>Frissítve: 2026-05-21.</strong> Jogosultsági mátrix első köre elkészült külön Admin ablakban, új jogosultsági táblákkal és backend guarddal az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance, GL import, COA, budget, árfolyam és riport törzsadat fő útvonalain. A mátrix UI-ban a nem értelmezett műveletek checkbox helyett kötőjelet kapnak; SA-ként a magasabb alap szerepkörű jogok is adhatók, checkbox mellett ADMIN/SA minimum jelöléssel. Az explicit SA által mentett mátrixjog backend oldalon is felülírja a user alap szerepkörét. A frontend menü, modulindító és fő műveleti gombok a bootstrapben kapott effektív jogosultságokból dolgoznak.</p>
+        <p class="note"><strong>Frissítve: 2026-05-21.</strong> Jogosultsági mátrix első köre elkészült külön Admin ablakban, új jogosultsági táblákkal és backend guarddal az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance, GL import, COA, budget, árfolyam és riport törzsadat fő útvonalain. A mátrix UI-ban a nem értelmezett műveletek checkbox helyett kötőjelet kapnak; SA-ként a magasabb alap szerepkörű jogok is adhatók, checkbox mellett ADMIN/SA minimum jelöléssel. Az explicit SA által mentett mátrixjog backend oldalon is felülírja a user alap szerepkörét. A frontend menü, modulindító és fő műveleti gombok a bootstrapben kapott effektív jogosultságokból dolgoznak. A naplózás keményítése első köre is elkészült: user, cég, beállítás, címke, validációs szabály, summary rule és jogosultság módosítások olvasható régi érték -> új érték auditot kapnak; session revoke és jelszó reset session zárás részletezettebb auditként kerül be.</p>
         <table class="checklist">
           <thead>
             <tr>
@@ -903,10 +903,10 @@
               <td>Későbbi automatikus értesítési pontok előkészítése: backup hiba, lockolt user, restore esemény, kritikus import hiba és biztonsági riasztás.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Naplózás</td>
-              <td>Security/admin audit keményítése: user, cég, törzsadat és beállítás változásoknál régi érték -> új érték mentése. Login hiba, lock/unlock, session revoke, restore, jogosultság módosítás és naplótörlés külön audit/security esemény legyen.</td>
+              <td>Security/admin audit keményítése első köre elkészült: user, cég, törzsadat, címke, validációs szabály, summary rule, beállítás és jogosultság változásoknál régi érték -> új érték mentés van. Login hiba, lock/unlock, session revoke, restore és naplótörlés külön audit/security eseményként szerepel.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>

@@ -221,6 +221,61 @@ function normalizedModuleRows(rows = []) {
     .filter((row) => moduleActionAvailable(row.moduleKey, row.actionKey));
 }
 
+function yesNo(value) {
+  return value ? 'igen' : 'nem';
+}
+
+function rowMap(rows = [], keyFn) {
+  return new Map((rows || []).map((row) => [keyFn(row), row]));
+}
+
+function permissionChangeDetails(before = {}, after = {}) {
+  const changes = [];
+  const companyLabels = new Map(listCompanies(false).map((company) => [
+    Number(company.id),
+    `${company.code} - ${company.name}`,
+  ]));
+  const beforeCompanies = rowMap(before.companyPermissions, (row) => Number(row.companyId));
+  const afterCompanies = rowMap(after.companyPermissions, (row) => Number(row.companyId));
+  const companyIds = [...new Set([...beforeCompanies.keys(), ...afterCompanies.keys()])]
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  companyIds.forEach((companyId) => {
+    const oldRow = beforeCompanies.get(companyId) || {};
+    const newRow = afterCompanies.get(companyId) || {};
+    [
+      ['canView', 'láthatja'],
+      ['canManage', 'kezelheti'],
+    ].forEach(([key, label]) => {
+      const oldValue = Boolean(oldRow[key]);
+      const newValue = Boolean(newRow[key]);
+      if (oldValue !== newValue) {
+        changes.push(`Cég ${companyLabels.get(companyId) || companyId} / ${label}: ${yesNo(oldValue)} -> ${yesNo(newValue)}`);
+      }
+    });
+  });
+
+  const moduleKey = (row) => `${row.moduleKey}:${row.actionKey}`;
+  const beforeModules = rowMap(before.modulePermissions, moduleKey);
+  const afterModules = rowMap(after.modulePermissions, moduleKey);
+  const moduleKeys = [...new Set([...beforeModules.keys(), ...afterModules.keys()])].sort();
+  moduleKeys.forEach((key) => {
+    const oldRow = beforeModules.get(key) || {};
+    const newRow = afterModules.get(key) || {};
+    const oldValue = Boolean(oldRow.allowed);
+    const newValue = Boolean(newRow.allowed);
+    if (oldValue === newValue) return;
+    const [moduleKeyPart, actionKeyPart] = key.split(':');
+    const moduleLabel = moduleMap.get(moduleKeyPart)?.label || moduleKeyPart;
+    const actionLabel = actionMap.get(actionKeyPart)?.label || actionKeyPart;
+    changes.push(`${moduleLabel} / ${actionLabel}: ${yesNo(oldValue)} -> ${yesNo(newValue)}`);
+  });
+
+  if (!changes.length) return 'Nincs változás.';
+  if (changes.length <= 80) return changes.join('; ');
+  return `${changes.slice(0, 80).join('; ')}; további változás: ${changes.length - 80}`;
+}
+
 function saveUserPermissions(targetUserId, payload = {}, actor = {}) {
   if (!roleAllows(actor?.role, 'SA') && !isGlobalSaUser(actor)) {
     throw httpError(403, 'FORBIDDEN', 'Jogosultsagokat csak SA kezelhet.');
@@ -264,7 +319,7 @@ function saveUserPermissions(targetUserId, payload = {}, actor = {}) {
     severity: 'AUDIT',
     module: 'permissions',
     action: 'matrix_update',
-    details: `${target.username}; regi=${JSON.stringify(before)}; uj=${JSON.stringify(after)}`,
+    details: `Felhasználó: ${target.username}; ${permissionChangeDetails(before, after)}`,
   });
   return listPermissionMatrix(id);
 }
