@@ -1135,24 +1135,38 @@ async function renderSettings() {
     ${settingsHero('Email beállításai', 'SMTP kapcsolat és rendszerüzenetek feladója.')}
     <section class="panel settings-card">
       <form data-form="settings-save" class="grid">
-        <div class="form-row compact">
-          <label>SMTP host <input name="smtp_host" value="${esc(setting('smtp_host'))}"></label>
-          <label>SMTP port <input name="smtp_port" value="${esc(setting('smtp_port'))}"></label>
-          <label>SMTP TLS
-            <select name="smtp_tls">
-              <option value="0" ${selected('smtp_tls', '0')}>Nem</option>
-              <option value="1" ${selected('smtp_tls', '1')}>Igen</option>
-            </select>
-          </label>
-          <label>SMTP user <input name="smtp_user" value="${esc(setting('smtp_user'))}"></label>
-          <label>SMTP jelszó <input name="smtp_password" type="password" value="${esc(setting('smtp_password'))}"></label>
-          <label>SMTP feladó <input name="smtp_from" value="${esc(setting('smtp_from'))}"></label>
+        <div class="settings-form-section">
+          <h2>SMTP kapcsolat</h2>
+          <div class="form-row compact">
+            <label>SMTP host <input name="smtp_host" value="${esc(setting('smtp_host'))}" autocomplete="off"></label>
+            <label>SMTP port <input name="smtp_port" type="number" min="1" max="65535" value="${esc(setting('smtp_port', '587'))}"></label>
+            <label>SMTP TLS
+              <select name="smtp_tls">
+                <option value="0" ${selected('smtp_tls', '0')}>Nem</option>
+                <option value="1" ${selected('smtp_tls', '1')}>Igen</option>
+              </select>
+            </label>
+            <label>SMTP user <input name="smtp_user" value="${esc(setting('smtp_user'))}" autocomplete="off"></label>
+            <label>SMTP jelszó <input name="smtp_password" type="password" value="${esc(setting('smtp_password'))}" autocomplete="new-password"></label>
+            <label>SMTP feladó <input name="smtp_from" type="email" value="${esc(setting('smtp_from'))}" autocomplete="off"></label>
+          </div>
         </div>
         <div class="toolbar">
           <button type="submit">Mentés</button>
         </div>
       </form>
-      <div id="settingsMessage" class="error-text"></div>
+      <div class="settings-form-section smtp-test-section">
+        <h2>Teszt email</h2>
+        <div class="form-row compact">
+          <label>Teszt címzett <input data-smtp-test-to type="email" value="${esc(state.user?.email || '')}" autocomplete="off"></label>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="secondary" data-action="test-email-settings">Teszt email küldése</button>
+          <span class="muted">A teszt a mezők aktuális értékeivel fut. Sikeres próba után a Mentés gombbal rögzíthető a beállítás.</span>
+        </div>
+      </div>
+      <div id="smtpTestMessage" class="error-text"></div>
+      <div id="settingsMessage" class="success-text"></div>
     </section>
   `;
   const mastersBody = `

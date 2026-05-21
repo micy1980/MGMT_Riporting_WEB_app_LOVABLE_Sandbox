@@ -20,6 +20,7 @@ function logEvent({ companyId = null, userId = null, username = '', severity = '
 
 function auditValue(value, field = {}) {
   if (field.boolean) return Number(value) ? 'Igen' : 'Nem';
+  if (field.secret) return value === undefined || value === null || value === '' ? '' : '***';
   if (value === undefined || value === null) return '';
   return String(value).replace(/\s+/g, ' ').trim().slice(0, 500);
 }

@@ -832,6 +832,26 @@ document.addEventListener('click', async (event) => {
       setMessage('#uiLabelsMessage', `Exportálva: ${fmt(rows.length)} címke.`, true);
       return;
     }
+    if (action === 'test-email-settings') {
+      const root = event.target.closest('.settings-card') || document;
+      const form = root.querySelector('[data-form="settings-save"]');
+      const to = root.querySelector('[data-smtp-test-to]')?.value || '';
+      const button = event.target.closest('button');
+      if (button) button.disabled = true;
+      setMessage('#smtpTestMessage', 'Teszt email küldése folyamatban...');
+      try {
+        const result = await api('/api/settings/email-test', {
+          method: 'POST',
+          body: JSON.stringify({ to, settings: form ? formData(form) : {} }),
+        });
+        setMessage('#smtpTestMessage', result.message || 'Teszt email elküldve.', true);
+      } catch (err) {
+        setMessage('#smtpTestMessage', err.message);
+      } finally {
+        if (button) button.disabled = false;
+      }
+      return;
+    }
     if (action === 'toggle-sidebar') {
       state.sidebarCollapsed = !state.sidebarCollapsed;
       localStorage.setItem('mgmSidebarCollapsed', state.sidebarCollapsed ? '1' : '0');

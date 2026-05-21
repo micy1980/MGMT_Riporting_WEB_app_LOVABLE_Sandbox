@@ -10,6 +10,7 @@ const { logEvent, logAuditChanges, visibleLogRowsFor, canViewAllCompanyLogs } = 
 const { getLicense, parseLicense } = require('../services/license-service');
 const { TIME_ZONES, getTimeSettings, saveTimeSettings, syncTimeServer } = require('../services/time-service');
 const { requirePermission } = require('../services/permission-service');
+const { SMTP_SETTING_KEYS, normalizedSettingsForStorage, normalizeSmtpSettings, sendTestEmail } = require('../services/email-service');
 const {
   backupPathByName,
   createBackup,
@@ -116,6 +117,12 @@ const SETTING_LABELS = {
   time_timezone: 'Időzóna',
   time_dst_auto: 'Nyári időszámítás',
   time_server_url: 'Timeserver cím',
+  smtp_host: 'SMTP host',
+  smtp_port: 'SMTP port',
+  smtp_tls: 'SMTP TLS',
+  smtp_user: 'SMTP user',
+  smtp_password: 'SMTP jelszó',
+  smtp_from: 'SMTP feladó',
 };
 
 function settingsSnapshot(keys = []) {
@@ -137,8 +144,33 @@ function logSettingsAudit({ user, keys, before, after, action = 'settings_update
     action,
     before,
     after,
-    fields: normalizedKeys.map((key) => ({ key, label: SETTING_LABELS[key] || key })),
+    fields: normalizedKeys.map((key) => ({ key, label: SETTING_LABELS[key] || key, secret: key === 'smtp_password' })),
   });
+}
+
+function normalizeSettingsPayload(settings = {}) {
+  const entries = Object.entries(settings || {});
+  const hasSmtp = entries.some(([key]) => SMTP_SETTING_KEYS.includes(key));
+  if (!hasSmtp) return Object.fromEntries(entries);
+  const merged = Object.fromEntries(SMTP_SETTING_KEYS.map((key) => [key, getSetting(key, '')]));
+  entries.forEach(([key, value]) => {
+    merged[key] = value;
+  });
+  const normalizedSmtp = normalizedSettingsForStorage(merged);
+  return Object.fromEntries(entries.map(([key, value]) => [
+    key,
+    SMTP_SETTING_KEYS.includes(key) ? normalizedSmtp[key] : value,
+  ]));
+}
+
+function smtpLogDetails(result, statusText) {
+  return [
+    `Címzett: ${result.to}`,
+    `Host: ${result.host}:${result.port}`,
+    `TLS: ${result.tls ? 'igen' : 'nem'}`,
+    `Feladó: ${result.from}`,
+    `Eredmény: ${statusText}`,
+  ].join('; ');
 }
 
 async function handleBackupRoutes({ req, res, url, method, route }) {
@@ -486,6 +518,45 @@ async function handleSettingsRoutes({ req, res, method, route }) {
     return true;
   }
 
+  if (route === '/api/settings/email-test' && method === 'POST') {
+    const user = requirePermission(req, 'settings', 'edit');
+    const body = await parseBody(req);
+    const to = String(required(body.to, 'to')).trim();
+    const settings = {
+      ...Object.fromEntries(SMTP_SETTING_KEYS.map((key) => [key, getSetting(key, '')])),
+      ...(body.settings && typeof body.settings === 'object' ? body.settings : {}),
+    };
+    try {
+      const result = await sendTestEmail({ to, settings, username: user.username });
+      logEvent({
+        userId: user.id,
+        username: user.username,
+        severity: 'AUDIT',
+        module: 'settings',
+        action: 'smtp_test_success',
+        details: smtpLogDetails(result, 'siker'),
+      });
+      ok(res, result);
+    } catch (err) {
+      let normalized = null;
+      try {
+        normalized = normalizeSmtpSettings(settings, { requireComplete: false });
+      } catch (_normalizeErr) {
+        normalized = { host: settings.smtp_host || '', port: settings.smtp_port || '', tls: settings.smtp_tls === '1', from: settings.smtp_from || '' };
+      }
+      logEvent({
+        userId: user.id,
+        username: user.username,
+        severity: 'ERROR',
+        module: 'settings',
+        action: 'smtp_test_failed',
+        details: `Címzett: ${to}; Host: ${normalized.host || '-'}:${normalized.port || '-'}; TLS: ${normalized.tls ? 'igen' : 'nem'}; Feladó: ${normalized.from || '-'}; Hiba: ${err.message}`,
+      });
+      throw err;
+    }
+    return true;
+  }
+
   if (route === '/api/settings' && method === 'GET') {
     requirePermission(req, 'settings', 'view');
     const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
@@ -496,7 +567,8 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/settings' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
-    const entries = Object.entries(body.settings || {});
+    const normalizedSettings = normalizeSettingsPayload(body.settings || {});
+    const entries = Object.entries(normalizedSettings);
     const keys = entries.map(([key]) => key);
     const before = settingsSnapshot(keys);
     entries.forEach(([key, value]) => setSetting(key, value));
