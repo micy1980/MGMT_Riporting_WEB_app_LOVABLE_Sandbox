@@ -874,6 +874,7 @@ async function renderPermissions() {
   const actions = data.actions || [];
   const selectedUser = users.find((user) => Number(user.id) === Number(data.selectedUserId)) || users[0] || {};
   const readOnly = selectedUser.role === 'SA' || Number(selectedUser.id) === Number(state.user?.id);
+  const canGrantElevated = can('SA') && !readOnly;
   const companyRowsSaved = (data.companyPermissions || []).length > 0;
   const companyMap = permissionMap(data.companyPermissions || [], (row) => String(row.companyId));
   const moduleMap = permissionMap(data.modulePermissions || [], (row) => `${row.moduleKey}:${row.actionKey}`);
@@ -923,14 +924,18 @@ async function renderPermissions() {
           return '<span class="permission-na" title="Ez a művelet ennél a modulnál nem értelmezett">-</span>';
         }
         const roleAllowed = selectedUser.role === 'SA' || permissionRoleAllows(selectedUser.role, minRole);
-        if (!roleAllowed) {
+        if (!roleAllowed && !canGrantElevated) {
           return `<span class="permission-role-limit" title="Minimum szerepkör: ${esc(minRole)}">${esc(minRole)}</span>`;
         }
         const saved = moduleMap.get(`${module.key}:${action.key}`);
-        const checked = selectedUser.role === 'SA' || (saved ? Boolean(saved.allowed) : true);
+        const checked = selectedUser.role === 'SA' || (saved ? Boolean(saved.allowed) : roleAllowed);
         const disabled = readOnly;
-        const title = readOnly ? `Minimum szerepkör: ${minRole}; nem szerkeszthető ennél a felhasználónál` : `Minimum szerepkör: ${minRole}`;
-        return `<input type="checkbox" data-module-permission data-module-key="${esc(module.key)}" data-action-key="${esc(action.key)}" title="${esc(title)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`;
+        const title = readOnly ? `Minimum szerepkör: ${minRole}; nem szerkeszthető ennél a felhasználónál` : `Alap minimum szerepkör: ${minRole}`;
+        const input = `<input type="checkbox" data-module-permission data-module-key="${esc(module.key)}" data-action-key="${esc(action.key)}" title="${esc(title)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`;
+        if (!roleAllowed) {
+          return `<span class="permission-elevated" title="${esc(title)}">${input}<span>${esc(minRole)}</span></span>`;
+        }
+        return input;
       },
     })),
   ];

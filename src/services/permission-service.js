@@ -99,7 +99,6 @@ function hasPermission(user, moduleKey, actionKey, options = {}) {
   const normalizedAction = String(actionKey || '');
   const { action } = assertKnownPermission(normalizedModule, normalizedAction);
   if (isGlobalSaUser(user) || user?.role === 'SA') return true;
-  if (!roleBaselineAllows(user, normalizedModule, normalizedAction)) return false;
   if (options.companyId && !hasCompanyAccess(user, options.companyId, options.companyMode || action.companyMode)) {
     return false;
   }
@@ -109,7 +108,8 @@ function hasPermission(user, moduleKey, actionKey, options = {}) {
     FROM user_module_permissions
     WHERE user_id = ? AND module_key = ? AND action_key = ?
   `).get(user.id, normalizedModule, normalizedAction);
-  return override ? Boolean(override.allowed) : true;
+  if (override) return Boolean(override.allowed);
+  return roleBaselineAllows(user, normalizedModule, normalizedAction);
 }
 
 function requirePermission(req, moduleKey, actionKey, options = {}) {
