@@ -1007,6 +1007,7 @@ async function renderSettings() {
   const editable = Object.fromEntries(data.settings.map((row) => [row.key, row.value]));
   const timeSettings = data.timeSettings || {};
   const timeZones = data.timeZones || [];
+  const smtpPasswordConfigured = Boolean(data.smtpPasswordConfigured);
   const setting = (key, fallback = '') => editable[key] ?? fallback;
   const selected = (key, value, fallback = '') => String(setting(key, fallback)) === String(value) ? 'selected' : '';
   const timeZoneOptions = timeZones
@@ -1147,9 +1148,10 @@ async function renderSettings() {
               </select>
             </label>
             <label>SMTP user <input name="smtp_user" value="${esc(setting('smtp_user'))}" autocomplete="off"></label>
-            <label>SMTP jelszó <input name="smtp_password" type="password" value="${esc(setting('smtp_password'))}" autocomplete="new-password"></label>
+            <label>SMTP jelszó <input name="smtp_password" type="password" value="" placeholder="${esc(smtpPasswordConfigured ? 'Mentett jelszó megmarad' : 'Új SMTP jelszó')}" autocomplete="new-password"></label>
             <label>SMTP feladó <input name="smtp_from" type="email" value="${esc(setting('smtp_from'))}" autocomplete="off"></label>
           </div>
+          <span class="muted">${smtpPasswordConfigured ? 'SMTP jelszó mentve; üres mezővel a mentett jelszó marad.' : 'Nincs mentett SMTP jelszó.'}</span>
         </div>
         <div class="settings-form-section">
           <h2>Email értesítések</h2>

@@ -139,6 +139,8 @@ const SETTING_LABELS = {
   notify_security_event: 'Biztonsági esemény értesítés',
 };
 
+const CLIENT_MASKED_SETTING_KEYS = new Set(['license_secret', 'smtp_password']);
+
 function settingsSnapshot(keys = []) {
   const uniqueKeys = [...new Set((keys || []).map((key) => String(key || '').trim()).filter(Boolean))];
   if (!uniqueKeys.length) return {};
@@ -146,6 +148,28 @@ function settingsSnapshot(keys = []) {
   const rows = db.prepare(`SELECT key, value FROM settings WHERE key IN (${placeholders})`).all(...uniqueKeys);
   const map = new Map(rows.map((row) => [row.key, row.value]));
   return Object.fromEntries(uniqueKeys.map((key) => [key, map.get(key) ?? '']));
+}
+
+function publicSettingsRows(rows = []) {
+  return rows.map((row) => (CLIENT_MASKED_SETTING_KEYS.has(row.key) ? { ...row, value: '' } : row));
+}
+
+function hasOwnValue(object, key) {
+  return Object.prototype.hasOwnProperty.call(object || {}, key);
+}
+
+function withStoredSmtpPasswordIfBlank(settings = {}, submitted = settings) {
+  const prepared = { ...settings };
+  if (!hasOwnValue(submitted, 'smtp_password') || String(submitted.smtp_password || '') !== '') return prepared;
+  const storedPassword = getSetting('smtp_password', '');
+  const storedUser = String(getSetting('smtp_user', '') || '').trim();
+  const submittedUser = hasOwnValue(submitted, 'smtp_user')
+    ? String(submitted.smtp_user || '').trim()
+    : String(prepared.smtp_user || storedUser || '').trim();
+  if (storedPassword && storedUser && submittedUser === storedUser) {
+    prepared.smtp_password = storedPassword;
+  }
+  return prepared;
 }
 
 function logSettingsAudit({ user, keys, before, after, action = 'settings_update' }) {
@@ -163,7 +187,8 @@ function logSettingsAudit({ user, keys, before, after, action = 'settings_update
 }
 
 function normalizeSettingsPayload(settings = {}) {
-  const entries = Object.entries(settings || {});
+  const preparedSettings = withStoredSmtpPasswordIfBlank(settings || {}, settings || {});
+  const entries = Object.entries(preparedSettings);
   const hasSmtp = entries.some(([key]) => SMTP_SETTING_KEYS.includes(key));
   const hasNotifications = entries.some(([key]) => NOTIFICATION_SETTING_KEYS.includes(key));
   const normalizedSmtp = hasSmtp
@@ -569,10 +594,11 @@ async function handleSettingsRoutes({ req, res, method, route }) {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
     const to = String(required(body.to, 'to')).trim();
-    const settings = {
+    const submittedSettings = body.settings && typeof body.settings === 'object' ? body.settings : {};
+    const settings = withStoredSmtpPasswordIfBlank({
       ...Object.fromEntries(SMTP_SETTING_KEYS.map((key) => [key, getSetting(key, '')])),
-      ...(body.settings && typeof body.settings === 'object' ? body.settings : {}),
-    };
+      ...submittedSettings,
+    }, submittedSettings);
     try {
       const result = await sendTestEmail({ to, settings, username: user.username });
       logEvent({
@@ -607,10 +633,11 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/settings/notification-test' && method === 'POST') {
     const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
-    const settings = {
+    const submittedSettings = body.settings && typeof body.settings === 'object' ? body.settings : {};
+    const settings = withStoredSmtpPasswordIfBlank({
       ...Object.fromEntries([...SMTP_SETTING_KEYS, ...NOTIFICATION_SETTING_KEYS].map((key) => [key, getSetting(key, '')])),
-      ...(body.settings && typeof body.settings === 'object' ? body.settings : {}),
-    };
+      ...submittedSettings,
+    }, submittedSettings);
     const recipients = String(body.to || settings.notification_recipients || '')
       .split(/[\n,;]+/)
       .map((part) => part.trim())
@@ -640,7 +667,12 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/settings' && method === 'GET') {
     requirePermission(req, 'settings', 'view');
     const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
-    ok(res, { settings: rows, timeSettings: getTimeSettings(), timeZones: TIME_ZONES });
+    ok(res, {
+      settings: publicSettingsRows(rows),
+      smtpPasswordConfigured: Boolean(getSetting('smtp_password', '')),
+      timeSettings: getTimeSettings(),
+      timeZones: TIME_ZONES,
+    });
     return true;
   }
 
