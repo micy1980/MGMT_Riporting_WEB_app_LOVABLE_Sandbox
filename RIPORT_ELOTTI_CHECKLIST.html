@@ -227,6 +227,29 @@
       margin-bottom: 12px;
     }
 
+    .priority-order {
+      border: 1px solid var(--line);
+      background: #fbfdff;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 0 0 14px;
+    }
+
+    .priority-order h3 {
+      margin: 0 0 8px;
+      color: #12395e;
+      font-size: 16px;
+    }
+
+    .priority-order ol {
+      margin: 0 0 0 22px;
+      padding: 0;
+    }
+
+    .priority-order li {
+      margin: 6px 0;
+    }
+
     footer {
       color: var(--muted);
       font-size: 12px;
@@ -820,6 +843,20 @@
           <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek. A következő kör fókusza: jogosultsági mátrix, naplózás keményítése, SMTP/email, session-security finomhangolás és 2FA-kompatibilis struktúra.
         </div>
         <p class="note"><strong>Frissítve: 2026-05-21.</strong> Jogosultsági mátrix első köre elkészült külön Admin ablakban, új jogosultsági táblákkal és backend guarddal az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance, GL import, COA, budget, árfolyam és riport törzsadat fő útvonalain. A mátrix UI-ban a nem értelmezett műveletek checkbox helyett kötőjelet kapnak; SA-ként a magasabb alap szerepkörű jogok is adhatók, checkbox mellett ADMIN/SA minimum jelöléssel. Az explicit SA által mentett mátrixjog backend oldalon is felülírja a user alap szerepkörét. A frontend menü, modulindító és fő műveleti gombok a bootstrapben kapott effektív jogosultságokból dolgoznak. A naplózás keményítése első köre is elkészült: user, cég, beállítás, címke, validációs szabály, summary rule és jogosultság módosítások olvasható régi érték -> új érték auditot kapnak; session revoke és jelszó reset session zárás részletezettebb auditként kerül be. Az SMTP beállításokhoz teszt email küldés, validáció és audit naplózás készült, a jelszó auditban maszkolva marad, a mentett SMTP jelszó és a licensz secret pedig nem kerül vissza a böngészőbe. Az email értesítések első köre is elkészült: címzettlista, eseménykapcsolók és teszt értesítés az Email beállítások alatt; bekötve az automatikus backup hiba, lockolt user, restore és jogosultság/security esemény, a kritikus import hiba kapcsoló előkészítve.</p>
+        <div class="priority-order">
+          <h3>Aktuális prioritási sorrend riport előtt</h3>
+          <ol>
+            <li><strong>P0 - Session/security beállítások:</strong> a beállításokban megadott timeout, session lejárat, hibás login limit, zárolási idő és automatikus feloldás tényleges backend összekötése az aktív session listával.</li>
+            <li><strong>P0 - Fiókok és zárolási UX:</strong> zárolt fiókok, login kísérletek, kézi feloldás, státuszok és user session kiléptetés ellenőrzése/rendezése.</li>
+            <li><strong>P1 - Napló szűrés lezáró audit:</strong> wildcard, ékezetfüggetlen keresés, minden oszlop, stabil fókusz és látható/szűrt naplók törlése; a checklist ellentmondó státuszainak tisztítása.</li>
+            <li><strong>P0 - Címkerendszer audit:</strong> hardcode-olt feliratok átnézése, a katalógusban már szereplő címkék tényleges bekötése.</li>
+            <li><strong>P0 - Nyelvválasztó:</strong> magyar/angol váltás tényleges használata, mentése és UTF-8/ékezethelyesség ellenőrzése.</li>
+            <li><strong>P1 - Téma:</strong> nappali/éjszakai mód úgy, hogy a táblázatok, checkboxok, státusz badge-ek, ablakfejlécek és alsó státuszsáv ne törjenek.</li>
+            <li><strong>P2 - 2FA előkészítés:</strong> TOTP-kompatibilis auth/session struktúra, admin reset helye, recovery kódok és audit előkészítése teljes bekényszerítés nélkül.</li>
+            <li><strong>P0 - Riport előfeltételek:</strong> valid COA, aktív GL import, riportkód-hiány validáció csak értékes GL-ekre, Management/Konszi riport törzs feltöltés-validálás-COA hozzárendelés.</li>
+            <li><strong>P1 - Riportépítés:</strong> Management riport, Konszi riport, subtotal/BS-PL/havi/YTD/éves összesen logika és Excel export.</li>
+          </ol>
+        </div>
         <table class="checklist">
           <thead>
             <tr>
