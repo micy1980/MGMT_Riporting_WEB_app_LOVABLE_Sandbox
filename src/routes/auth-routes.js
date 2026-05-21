@@ -64,6 +64,20 @@ function registerFailedLogin(user, username) {
     action: lockedUntil ? 'account_locked' : 'login_failed',
     details: lockedUntil ? `Sikertelen belépések: ${attempts}. Zárolva eddig: ${lockedUntil}` : `Sikertelen belépések: ${attempts}`,
   });
+  if (lockedUntil) {
+    const { sendNotification } = require('../services/email-service');
+    sendNotification('user_lock', {
+      username: user.username,
+      subject: 'MGM Reporting - felhasználó zárolva',
+      text: [
+        'Felhasználói fiók zárolva sikertelen belépési kísérletek miatt.',
+        '',
+        `Felhasználó: ${user.username}`,
+        `Sikertelen belépések: ${attempts}`,
+        `Zárolva eddig: ${lockedUntil}`,
+      ].join('\n'),
+    }).catch(() => null);
+  }
 }
 
 function validatePasswordPolicy(password) {

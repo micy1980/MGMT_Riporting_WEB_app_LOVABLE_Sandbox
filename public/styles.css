@@ -1344,6 +1344,30 @@ label {
   font-size: 15px;
 }
 
+.notification-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.notification-toggle {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 1px solid #d0dbe5;
+  border-radius: 6px;
+  background: #f8fbfd;
+  color: #1b2f44;
+  font-weight: 600;
+}
+
+.notification-toggle input[type="hidden"] {
+  display: none;
+}
+
 .settings-data-panel {
   margin-top: 10px;
 }

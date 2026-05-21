@@ -313,14 +313,27 @@ function saveUserPermissions(targetUserId, payload = {}, actor = {}) {
     throw err;
   }
   const after = snapshotForUser(id);
+  const changeDetails = permissionChangeDetails(before, after);
   logEvent({
     userId: actor.id || null,
     username: actor.username || '',
     severity: 'AUDIT',
     module: 'permissions',
     action: 'matrix_update',
-    details: `Felhasználó: ${target.username}; ${permissionChangeDetails(before, after)}`,
+    details: `Felhasználó: ${target.username}; ${changeDetails}`,
   });
+  const { sendNotification } = require('./email-service');
+  sendNotification('security_event', {
+    username: actor.username || '',
+    subject: 'MGM Reporting - jogosultság módosítás',
+    text: [
+      'Jogosultsági mátrix módosítás történt.',
+      '',
+      `Módosította: ${actor.username || '-'}`,
+      `Felhasználó: ${target.username}`,
+      `Változás: ${changeDetails}`,
+    ].join('\n'),
+  }).catch(() => null);
   return listPermissionMatrix(id);
 }
 

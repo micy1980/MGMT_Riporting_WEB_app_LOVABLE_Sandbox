@@ -852,6 +852,25 @@ document.addEventListener('click', async (event) => {
       }
       return;
     }
+    if (action === 'test-notification-settings') {
+      const root = event.target.closest('.settings-card') || document;
+      const form = root.querySelector('[data-form="settings-save"]');
+      const button = event.target.closest('button');
+      if (button) button.disabled = true;
+      setMessage('#notificationTestMessage', 'Teszt értesítés küldése folyamatban...');
+      try {
+        const result = await api('/api/settings/notification-test', {
+          method: 'POST',
+          body: JSON.stringify({ settings: form ? formData(form) : {} }),
+        });
+        setMessage('#notificationTestMessage', result.message || 'Teszt értesítés elküldve.', true);
+      } catch (err) {
+        setMessage('#notificationTestMessage', err.message);
+      } finally {
+        if (button) button.disabled = false;
+      }
+      return;
+    }
     if (action === 'toggle-sidebar') {
       state.sidebarCollapsed = !state.sidebarCollapsed;
       localStorage.setItem('mgmSidebarCollapsed', state.sidebarCollapsed ? '1' : '0');

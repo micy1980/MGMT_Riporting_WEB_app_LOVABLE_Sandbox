@@ -13,6 +13,20 @@ const SMTP_SETTING_KEYS = [
   'smtp_from',
 ];
 
+const NOTIFICATION_TYPES = {
+  backup_error: { setting: 'notify_backup_error', label: 'Backup hiba' },
+  user_lock: { setting: 'notify_user_lock', label: 'Lockolt user' },
+  restore: { setting: 'notify_restore', label: 'Restore' },
+  critical_import: { setting: 'notify_critical_import', label: 'Kritikus import hiba' },
+  security_event: { setting: 'notify_security_event', label: 'Biztonsági esemény' },
+  test: { setting: null, label: 'Teszt értesítés' },
+};
+
+const NOTIFICATION_SETTING_KEYS = [
+  'notification_recipients',
+  ...Object.values(NOTIFICATION_TYPES).map((type) => type.setting).filter(Boolean),
+];
+
 function boolValue(value) {
   return value === true || value === 1 || value === '1' || value === 'true' || value === 'on';
 }
@@ -25,6 +39,22 @@ function extractEmailAddress(value = '') {
 
 function isEmailAddress(value = '') {
   return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(extractEmailAddress(value));
+}
+
+function splitRecipients(value = '') {
+  return [...new Set(String(value || '')
+    .split(/[\n,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean))];
+}
+
+function validRecipients(value = '') {
+  const recipients = splitRecipients(value);
+  const invalid = recipients.filter((recipient) => !isEmailAddress(recipient));
+  if (invalid.length) {
+    throw httpError(400, 'NOTIFICATION_RECIPIENT_INVALID', `Érvénytelen értesítési email cím: ${invalid[0]}`);
+  }
+  return recipients;
 }
 
 function normalizeSmtpSettings(overrides = {}, { requireComplete = false } = {}) {
@@ -65,6 +95,31 @@ function normalizedSettingsForStorage(values = {}) {
     smtp_user: settings.user,
     smtp_password: settings.password,
     smtp_from: settings.from,
+  };
+}
+
+function normalizedNotificationSettingsForStorage(values = {}) {
+  const recipients = validRecipients(values.notification_recipients || '');
+  const normalized = {
+    notification_recipients: recipients.join('; '),
+  };
+  Object.values(NOTIFICATION_TYPES).forEach((type) => {
+    if (!type.setting) return;
+    normalized[type.setting] = boolValue(values[type.setting]) ? '1' : '0';
+  });
+  return normalized;
+}
+
+function notificationSettings(overrides = {}) {
+  const raw = Object.fromEntries(NOTIFICATION_SETTING_KEYS.map((key) => [key, overrides[key] ?? getSetting(key, '')]));
+  const normalized = normalizedNotificationSettingsForStorage(raw);
+  return {
+    recipients: splitRecipients(normalized.notification_recipients),
+    enabled: Object.fromEntries(Object.entries(NOTIFICATION_TYPES).map(([key, type]) => [
+      key,
+      type.setting ? normalized[type.setting] === '1' : true,
+    ])),
+    raw: normalized,
   };
 }
 
@@ -238,9 +293,92 @@ async function sendTestEmail({ to, settings = {}, username = '' }) {
   };
 }
 
+function notificationAuditDetails({ type, recipients, subject, resultText }) {
+  const label = NOTIFICATION_TYPES[type]?.label || type;
+  return [
+    `Típus: ${label}`,
+    `Címzett: ${recipients.join(', ')}`,
+    `Tárgy: ${subject}`,
+    `Eredmény: ${resultText}`,
+  ].join('; ');
+}
+
+async function sendNotification(type, {
+  subject = '',
+  text = '',
+  username = '',
+  settings = {},
+  recipientsOverride = null,
+  force = false,
+} = {}) {
+  const typeDef = NOTIFICATION_TYPES[type];
+  if (!typeDef) throw httpError(400, 'UNKNOWN_NOTIFICATION_TYPE', 'Ismeretlen értesítési típus.');
+  const notification = notificationSettings(settings);
+  if (!force && !notification.enabled[type]) {
+    return { skipped: true, reason: 'disabled', sent: 0, failed: 0, recipients: [] };
+  }
+  const recipients = recipientsOverride ? validRecipients(recipientsOverride.join(';')) : notification.recipients;
+  if (!recipients.length) {
+    return { skipped: true, reason: 'no_recipients', sent: 0, failed: 0, recipients: [] };
+  }
+  const finalSubject = subject || `MGM Reporting - ${typeDef.label}`;
+  const finalText = [
+    text || `${typeDef.label} esemény történt az MGM Reporting rendszerben.`,
+    '',
+    `Indította: ${username || '-'}`,
+    `Időpont: ${new Date().toISOString()}`,
+  ].join('\n');
+  const sent = [];
+  const failed = [];
+  for (const recipient of recipients) {
+    try {
+      await sendSmtpMail({ settings, to: recipient, subject: finalSubject, text: finalText });
+      sent.push(recipient);
+    } catch (err) {
+      failed.push({ recipient, error: err.message });
+    }
+  }
+  const { logEvent } = require('./log-service');
+  if (sent.length) {
+    logEvent({
+      username,
+      severity: 'AUDIT',
+      module: 'notifications',
+      action: `${type}_sent`,
+      details: notificationAuditDetails({ type, recipients: sent, subject: finalSubject, resultText: 'siker' }),
+    });
+  }
+  if (failed.length) {
+    logEvent({
+      username,
+      severity: 'ERROR',
+      module: 'notifications',
+      action: `${type}_failed`,
+      details: notificationAuditDetails({
+        type,
+        recipients: failed.map((item) => item.recipient),
+        subject: finalSubject,
+        resultText: failed.map((item) => `${item.recipient}: ${item.error}`).join(' | '),
+      }),
+    });
+  }
+  return {
+    skipped: false,
+    sent: sent.length,
+    failed: failed.length,
+    recipients,
+    errors: failed,
+  };
+}
+
 module.exports = {
   SMTP_SETTING_KEYS,
+  NOTIFICATION_SETTING_KEYS,
+  NOTIFICATION_TYPES,
+  notificationSettings,
   normalizeSmtpSettings,
+  normalizedNotificationSettingsForStorage,
   normalizedSettingsForStorage,
+  sendNotification,
   sendTestEmail,
 };

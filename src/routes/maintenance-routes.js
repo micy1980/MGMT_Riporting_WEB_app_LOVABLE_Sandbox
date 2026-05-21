@@ -10,7 +10,15 @@ const { logEvent, logAuditChanges, visibleLogRowsFor, canViewAllCompanyLogs } = 
 const { getLicense, parseLicense } = require('../services/license-service');
 const { TIME_ZONES, getTimeSettings, saveTimeSettings, syncTimeServer } = require('../services/time-service');
 const { requirePermission } = require('../services/permission-service');
-const { SMTP_SETTING_KEYS, normalizedSettingsForStorage, normalizeSmtpSettings, sendTestEmail } = require('../services/email-service');
+const {
+  SMTP_SETTING_KEYS,
+  NOTIFICATION_SETTING_KEYS,
+  normalizedSettingsForStorage,
+  normalizedNotificationSettingsForStorage,
+  normalizeSmtpSettings,
+  sendNotification,
+  sendTestEmail,
+} = require('../services/email-service');
 const {
   backupPathByName,
   createBackup,
@@ -123,6 +131,12 @@ const SETTING_LABELS = {
   smtp_user: 'SMTP user',
   smtp_password: 'SMTP jelszó',
   smtp_from: 'SMTP feladó',
+  notification_recipients: 'Értesítési címzettek',
+  notify_backup_error: 'Backup hiba értesítés',
+  notify_user_lock: 'Lockolt user értesítés',
+  notify_restore: 'Restore értesítés',
+  notify_critical_import: 'Kritikus import hiba értesítés',
+  notify_security_event: 'Biztonsági esemény értesítés',
 };
 
 function settingsSnapshot(keys = []) {
@@ -151,15 +165,26 @@ function logSettingsAudit({ user, keys, before, after, action = 'settings_update
 function normalizeSettingsPayload(settings = {}) {
   const entries = Object.entries(settings || {});
   const hasSmtp = entries.some(([key]) => SMTP_SETTING_KEYS.includes(key));
-  if (!hasSmtp) return Object.fromEntries(entries);
-  const merged = Object.fromEntries(SMTP_SETTING_KEYS.map((key) => [key, getSetting(key, '')]));
-  entries.forEach(([key, value]) => {
-    merged[key] = value;
-  });
-  const normalizedSmtp = normalizedSettingsForStorage(merged);
+  const hasNotifications = entries.some(([key]) => NOTIFICATION_SETTING_KEYS.includes(key));
+  const normalizedSmtp = hasSmtp
+    ? normalizedSettingsForStorage({
+      ...Object.fromEntries(SMTP_SETTING_KEYS.map((key) => [key, getSetting(key, '')])),
+      ...Object.fromEntries(entries),
+    })
+    : {};
+  const normalizedNotifications = hasNotifications
+    ? normalizedNotificationSettingsForStorage({
+      ...Object.fromEntries(NOTIFICATION_SETTING_KEYS.map((key) => [key, getSetting(key, '')])),
+      ...Object.fromEntries(entries),
+    })
+    : {};
   return Object.fromEntries(entries.map(([key, value]) => [
     key,
-    SMTP_SETTING_KEYS.includes(key) ? normalizedSmtp[key] : value,
+    SMTP_SETTING_KEYS.includes(key)
+      ? normalizedSmtp[key]
+      : NOTIFICATION_SETTING_KEYS.includes(key)
+        ? normalizedNotifications[key]
+        : value,
   ]));
 }
 
@@ -301,6 +326,17 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
       action: 'restore',
       details: `${fileName}; restore előtti mentés: ${safety.file}`,
     });
+    await sendNotification('restore', {
+      username: user.username,
+      subject: 'MGM Reporting - restore indult',
+      text: [
+        'Restore művelet indult backup fájlból.',
+        '',
+        `Indította: ${user.username}`,
+        `Restore fájl: ${fileName}`,
+        `Restore előtti mentés: ${safety.file}`,
+      ].join('\n'),
+    }).catch(() => null);
     ok(res, {
       restoredFrom: fileName,
       safetyBackup: safety.file,
@@ -336,6 +372,17 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
       action: 'restore_upload',
       details: `${staged.originalName}; restore előtti mentés: ${safety.file}`,
     });
+    await sendNotification('restore', {
+      username: user.username,
+      subject: 'MGM Reporting - restore feltöltött fájlból',
+      text: [
+        'Restore művelet indult feltöltött fájlból.',
+        '',
+        `Indította: ${user.username}`,
+        `Restore fájl: ${staged.originalName}`,
+        `Restore előtti mentés: ${safety.file}`,
+      ].join('\n'),
+    }).catch(() => null);
     ok(res, {
       restoredFrom: staged.originalName,
       safetyBackup: safety.file,
@@ -554,6 +601,39 @@ async function handleSettingsRoutes({ req, res, method, route }) {
       });
       throw err;
     }
+    return true;
+  }
+
+  if (route === '/api/settings/notification-test' && method === 'POST') {
+    const user = requirePermission(req, 'settings', 'edit');
+    const body = await parseBody(req);
+    const settings = {
+      ...Object.fromEntries([...SMTP_SETTING_KEYS, ...NOTIFICATION_SETTING_KEYS].map((key) => [key, getSetting(key, '')])),
+      ...(body.settings && typeof body.settings === 'object' ? body.settings : {}),
+    };
+    const recipients = String(body.to || settings.notification_recipients || '')
+      .split(/[\n,;]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const result = await sendNotification('test', {
+      settings,
+      recipientsOverride: recipients,
+      force: true,
+      username: user.username,
+      subject: 'MGM Reporting - teszt értesítés',
+      text: [
+        'Ez egy teszt értesítés az MGM Reporting rendszerből.',
+        '',
+        'Ha ezt megkaptad, az értesítési címzettek és az SMTP beállítás működik.',
+      ].join('\n'),
+    });
+    if (!result.sent) {
+      const message = result.reason === 'no_recipients'
+        ? 'Adj meg legalább egy értesítési címzettet.'
+        : (result.errors?.[0]?.error || 'A teszt értesítés nem küldhető el.');
+      throw httpError(502, 'NOTIFICATION_TEST_FAILED', message);
+    }
+    ok(res, { ...result, message: `Teszt értesítés elküldve: ${result.sent} címzett` });
     return true;
   }
 

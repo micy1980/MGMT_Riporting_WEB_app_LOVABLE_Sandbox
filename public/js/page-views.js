@@ -1151,6 +1151,31 @@ async function renderSettings() {
             <label>SMTP feladó <input name="smtp_from" type="email" value="${esc(setting('smtp_from'))}" autocomplete="off"></label>
           </div>
         </div>
+        <div class="settings-form-section">
+          <h2>Email értesítések</h2>
+          <label>Értesítési címzettek
+            <textarea name="notification_recipients" rows="3" placeholder="email1@example.com; email2@example.com">${esc(setting('notification_recipients'))}</textarea>
+          </label>
+          <div class="notification-toggle-grid">
+            ${[
+              ['notify_backup_error', 'Backup hiba'],
+              ['notify_user_lock', 'Lockolt user'],
+              ['notify_restore', 'Restore'],
+              ['notify_critical_import', 'Kritikus import hiba'],
+              ['notify_security_event', 'Biztonsági esemény'],
+            ].map(([key, label]) => `
+              <label class="notification-toggle">
+                <input type="hidden" name="${key}" value="0">
+                <input type="checkbox" name="${key}" value="1" ${String(setting(key, '0')) === '1' ? 'checked' : ''}>
+                <span>${label}</span>
+              </label>
+            `).join('')}
+          </div>
+          <div class="toolbar">
+            <button type="button" class="secondary" data-action="test-notification-settings">Teszt értesítés küldése</button>
+            <span class="muted">A teszt az aktuális mezőértékekkel fut, és az értesítési címzetteknek küld.</span>
+          </div>
+        </div>
         <div class="toolbar">
           <button type="submit">Mentés</button>
         </div>
@@ -1166,6 +1191,7 @@ async function renderSettings() {
         </div>
       </div>
       <div id="smtpTestMessage" class="error-text"></div>
+      <div id="notificationTestMessage" class="error-text"></div>
       <div id="settingsMessage" class="success-text"></div>
     </section>
   `;

@@ -398,6 +398,17 @@ async function runScheduledBackup(due) {
     setSetting('backup_last_error', err.message);
     const { logEvent } = require('./log-service');
     logEvent({ severity: 'ERROR', module: 'backup', action: 'auto_create_failed', details: err.stack || err.message });
+    const { sendNotification } = require('./email-service');
+    await sendNotification('backup_error', {
+      subject: 'MGM Reporting - automatikus backup hiba',
+      text: [
+        'Az automatikus backup nem futott le sikeresen.',
+        '',
+        `Ütemezés: ${due.type}`,
+        `Idősáv: ${due.slot}`,
+        `Hiba: ${err.message}`,
+      ].join('\n'),
+    }).catch(() => null);
   }
 }
 
