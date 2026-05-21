@@ -181,6 +181,22 @@ function uiLabelExportRows(labels = window.__uiLabels || []) {
   }));
 }
 
+function collectPermissionMatrix(form = document) {
+  return {
+    userId: Number(form.querySelector('[name="permissionUserId"]')?.value || state.permissionUserId || 0),
+    companyPermissions: Array.from(form.querySelectorAll('[data-permission-company]')).map((row) => ({
+      companyId: Number(row.dataset.companyId),
+      canView: Boolean(row.querySelector('[data-company-permission="canView"]')?.checked),
+      canManage: Boolean(row.querySelector('[data-company-permission="canManage"]')?.checked),
+    })),
+    modulePermissions: Array.from(form.querySelectorAll('[data-module-permission]')).map((input) => ({
+      moduleKey: input.dataset.moduleKey || '',
+      actionKey: input.dataset.actionKey || '',
+      allowed: Boolean(input.checked),
+    })),
+  };
+}
+
 async function openBackupDirectoryBrowser(startPath = '') {
   const result = await api('/api/backups/select-directory', {
     method: 'POST',
@@ -505,6 +521,17 @@ document.addEventListener('submit', async (event) => {
         refreshChrome();
         await refreshSurface(form, 'settings');
         setMessage('#uiLabelsMessage', 'Címkék és megjelenítési beállítások mentve.', true);
+        break;
+      }
+      case 'permissions-save': {
+        const payload = collectPermissionMatrix(form);
+        const result = await api('/api/admin/permissions', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        state.permissionUserId = String(result.selectedUserId || payload.userId || '');
+        await refreshSurface(form, 'permissions');
+        setMessage('#permissionsMessage', 'Jogosultságok mentve.', true);
         break;
       }
       case 'backup-settings-save': {
@@ -1745,6 +1772,21 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('change', async (event) => {
   if (event.target.closest('[data-log-filter]')) {
     refreshLogsTable(event.target);
+    return;
+  }
+
+  const permissionUser = event.target.closest('[data-permission-user]');
+  if (permissionUser) {
+    state.permissionUserId = permissionUser.value || '';
+    await refreshSurface(permissionUser, 'permissions');
+    return;
+  }
+
+  const companyPermission = event.target.closest('[data-company-permission]');
+  if (companyPermission?.dataset.companyPermission === 'canManage' && companyPermission.checked) {
+    const row = companyPermission.closest('[data-permission-company]');
+    const canView = row?.querySelector('[data-company-permission="canView"]');
+    if (canView) canView.checked = true;
     return;
   }
 

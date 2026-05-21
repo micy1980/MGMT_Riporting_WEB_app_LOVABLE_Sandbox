@@ -242,6 +242,26 @@ function initDb() {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS user_company_permissions (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      can_view INTEGER NOT NULL DEFAULT 1,
+      can_manage INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (user_id, company_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_module_permissions (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      module_key TEXT NOT NULL,
+      action_key TEXT NOT NULL,
+      allowed INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (user_id, module_key, action_key)
+    );
+
     CREATE TABLE IF NOT EXISTS chart_of_accounts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
@@ -494,6 +514,8 @@ function initDb() {
     CREATE INDEX IF NOT EXISTS idx_import_sessions_gl_scope ON import_sessions(company_id, year, month, scenario, import_type, status, overwrite_status);
     CREATE INDEX IF NOT EXISTS idx_gl_import_rows_session ON gl_import_rows(session_id, gl_number);
     CREATE INDEX IF NOT EXISTS idx_ui_labels_module ON ui_labels(module, menu);
+    CREATE INDEX IF NOT EXISTS idx_user_company_permissions_user ON user_company_permissions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_user_module_permissions_user ON user_module_permissions(user_id);
   `);
 
   const userCount = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;

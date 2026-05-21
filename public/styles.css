@@ -3155,6 +3155,42 @@ button.row-status {
   margin: 0;
 }
 
+.permissions-panel {
+  min-height: 0;
+}
+
+.permissions-toolbar {
+  display: grid;
+  grid-template-columns: minmax(280px, 420px) auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.permissions-toolbar label {
+  margin: 0;
+}
+
+.permissions-grid {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.permissions-company-table input[type="checkbox"],
+.permissions-matrix-table input[type="checkbox"] {
+  margin: 0 auto;
+}
+
+.permissions-matrix-table td:first-child {
+  line-height: 1.25;
+}
+
+.permissions-matrix-table td.center,
+.permissions-company-table td.center {
+  vertical-align: middle;
+}
+
 .master-inline-form label {
   min-width: 0;
 }

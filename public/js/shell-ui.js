@@ -173,7 +173,7 @@ function pageRibbonDefinition() {
           { label: 'Navigáció', buttons: (module?.items || []).map(([page, label]) => ({
             label,
             page,
-            glyph: ({ dashboard: 'RP', report: 'RP', coa: 'SZ', gl: 'GL', fx: 'FX', budget: 'BD', companies: 'CE', users: 'FE', sessions: 'SE', backup: 'BK', logs: 'NA', settings: 'BE', license: 'LC', profile: 'JC' }[page]) || 'RP',
+            glyph: ({ dashboard: 'RP', report: 'RP', coa: 'SZ', gl: 'GL', fx: 'FX', budget: 'BD', companies: 'CE', users: 'FE', sessions: 'SE', backup: 'BK', logs: 'NA', settings: 'BE', permissions: 'JO', license: 'LC', profile: 'JC' }[page]) || 'RP',
           })) },
         ] },
       ],
@@ -378,6 +378,7 @@ const pageWindowOptions = {
   backup: { title: 'Backup', width: 900, height: 560 },
   logs: { title: 'Naplók', width: 1260, height: 720 },
   settings: { title: 'Beállítások', width: 1040, height: 660 },
+  permissions: { title: 'Jogosultságok', width: 1280, height: 720 },
   license: { title: 'Licensz', width: 1040, height: 650 },
   profile: { title: 'Profil', width: 840, height: 520 },
 };

@@ -5,11 +5,11 @@ const { execFile } = require('node:child_process');
 const { db } = require('../db');
 const { randomId, hmac } = require('../security');
 const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
-const { requireAuth } = require('../services/auth-service');
 const { getSetting, setSetting, activeCompanyId } = require('../services/settings-service');
 const { logEvent, visibleLogRowsFor, canViewAllCompanyLogs } = require('../services/log-service');
 const { getLicense, parseLicense } = require('../services/license-service');
 const { TIME_ZONES, getTimeSettings, saveTimeSettings, syncTimeServer } = require('../services/time-service');
+const { requirePermission } = require('../services/permission-service');
 const {
   backupPathByName,
   createBackup,
@@ -99,7 +99,7 @@ function backupSettingChangeDetails(before, after) {
 
 async function handleBackupRoutes({ req, res, url, method, route }) {
   if (route === '/api/backups' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'backup', 'view');
     ok(res, {
       rows: listBackups(),
       settings: getBackupSettings(),
@@ -108,7 +108,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups/settings' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'backup', 'edit');
     const body = await parseBody(req);
     const before = getBackupSettings();
     const allowed = [
@@ -138,7 +138,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'backup', 'edit');
     const result = await createBackup('manual');
     logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'backup', action: 'create', details: `${result.file}${result.pruned.length ? `, retention törölte: ${result.pruned.join(', ')}` : ''}` });
     ok(res, { file: result.file, pruned: result.pruned });
@@ -146,7 +146,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups' && method === 'DELETE') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'backup', 'delete');
     const body = await parseBody(req);
     const fileName = String(required(body.name, 'name')).trim();
     if (String(body.confirmName || '').trim() !== fileName) {
@@ -166,7 +166,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups/select-directory' && method === 'POST') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'backup', 'edit');
     const body = await parseBody(req);
     const selectedPath = await selectNativeBackupDirectory(body.startPath || '');
     if (!selectedPath) {
@@ -181,7 +181,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups/download' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'backup', 'export');
     const fileName = String(url.searchParams.get('name') || '').trim();
     const filePath = backupPathByName(fileName);
     if (!filePath || !sqliteHeaderLooksValid(filePath)) {
@@ -198,7 +198,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups/restore' && method === 'POST') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'backup', 'restore');
     const body = await parseBody(req);
     const fileName = String(required(body.name, 'name')).trim();
     if (String(body.confirmName || '').trim() !== fileName) {
@@ -236,7 +236,7 @@ async function handleBackupRoutes({ req, res, url, method, route }) {
   }
 
   if (route === '/api/backups/restore-upload' && method === 'POST') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'backup', 'restore');
     const body = await parseBody(req);
     const fileName = String(required(body.name, 'name')).trim();
     if (String(body.confirmName || '').trim() !== fileName) {
@@ -281,10 +281,10 @@ async function handleLogRoutes({
   route,
 }) {
   if (route === '/api/logs' && method === 'GET') {
-    const user = requireAuth(req, 'USER');
     const requestedType = String(url.searchParams.get('type') || 'all');
     const requestedScope = String(url.searchParams.get('scope') || 'company');
     const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    const user = requirePermission(req, 'logs', 'view', { companyId });
     ok(res, visibleLogRowsFor(user, {
       type: requestedType,
       scope: requestedScope,
@@ -295,10 +295,10 @@ async function handleLogRoutes({
   }
 
   if (route === '/api/logs' && method === 'DELETE') {
-    const user = requireAuth(req, 'SA');
     const requestedType = String(url.searchParams.get('type') || 'all');
     const requestedScope = String(url.searchParams.get('scope') || 'company');
     const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    const user = requirePermission(req, 'logs', 'delete', { companyId });
     const { rows, scope } = visibleLogRowsFor(user, {
       type: requestedType,
       scope: requestedScope,
@@ -328,7 +328,7 @@ async function handleLogRoutes({
   }
 
   if (route.startsWith('/api/logs/') && method === 'DELETE') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'logs', 'delete');
     const id = asNumber(route.split('/').pop(), 'id');
     const row = db.prepare('SELECT id, company_id AS companyId FROM event_log WHERE id = ?').get(id);
     if (!row) throw httpError(404, 'LOG_NOT_FOUND', 'A naplóbejegyzés nem található.');
@@ -360,13 +360,13 @@ async function handleLicenseRoutes({
   route,
 }) {
   if (route === '/api/license' && method === 'GET') {
-    requireAuth(req);
+    requirePermission(req, 'license', 'view');
     ok(res, { license: getLicense() });
     return true;
   }
 
   if (route === '/api/license/generate' && method === 'POST') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'license', 'admin');
     const body = await parseBody(req);
     const companyName = String(required(body.companyName, 'companyName'));
     const expiresAt = String(required(body.expiresAt, 'expiresAt'));
@@ -380,7 +380,7 @@ async function handleLicenseRoutes({
   }
 
   if (route === '/api/license/activate' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'license', 'edit');
     const body = await parseBody(req);
     const license = parseLicense(String(required(body.licenseKey, 'licenseKey')));
     db.prepare(`
@@ -404,13 +404,13 @@ async function handleLicenseRoutes({
 
 async function handleSettingsRoutes({ req, res, method, route }) {
   if (route === '/api/time-settings' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'settings', 'view');
     ok(res, { settings: getTimeSettings(), timeZones: TIME_ZONES });
     return true;
   }
 
   if (route === '/api/time-settings/sync' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
     if (body.settings && typeof body.settings === 'object') saveTimeSettings(body.settings);
     try {
@@ -439,14 +439,14 @@ async function handleSettingsRoutes({ req, res, method, route }) {
   }
 
   if (route === '/api/settings' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'settings', 'view');
     const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
     ok(res, { settings: rows, timeSettings: getTimeSettings(), timeZones: TIME_ZONES });
     return true;
   }
 
   if (route === '/api/settings' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
     Object.entries(body.settings || {}).forEach(([key, value]) => setSetting(key, value));
     logEvent({ userId: user.id, username: user.username, severity: 'AUDIT', module: 'settings', action: 'update', details: 'Beállítások mentve' });

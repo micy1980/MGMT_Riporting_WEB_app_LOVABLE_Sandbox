@@ -3,12 +3,13 @@ const { db } = require('../db');
 const { sha256 } = require('../security');
 const { ok, parseBody } = require('../http-utils');
 const { requireAuth, publicUser, parseCookies } = require('../services/auth-service');
-const { getSetting, setSetting, listCompanies, getContext } = require('../services/settings-service');
+const { getSetting, setSetting, getContext } = require('../services/settings-service');
 const { logEvent } = require('../services/log-service');
 const { getLicense, getLicenseDaysLeft } = require('../services/license-service');
 const { buildReport, buildTrialBalance, validateTrialBalance } = require('../services/report-service');
 const { loadRealisticSampleData } = require('../services/sample-data-service');
 const { appNow, getTimeSettings } = require('../services/time-service');
+const { requirePermission, requireCompanyAccess, visibleCompaniesForUser } = require('../services/permission-service');
 
 function nowIso() {
   return appNow().toISOString();
@@ -33,8 +34,11 @@ async function handleSystemRoutes({
 
   if (route === '/api/bootstrap') {
     const user = requireAuth(req);
-    const companies = listCompanies(true);
-    const activeCompanyId = Number(getSetting('active_company_id', companies[0]?.id || 1));
+    const companies = visibleCompaniesForUser(user, true);
+    const storedActiveCompanyId = Number(getSetting('active_company_id', companies[0]?.id || 1));
+    const activeCompanyId = companies.some((company) => Number(company.id) === storedActiveCompanyId)
+      ? storedActiveCompanyId
+      : Number(companies[0]?.id || storedActiveCompanyId || 1);
     ok(res, {
       user: publicUser(user),
       companies,
@@ -64,6 +68,9 @@ async function handleSystemRoutes({
   if (route === '/api/settings/context' && method === 'POST') {
     const user = requireAuth(req);
     const body = await parseBody(req);
+    if (body.active_company_id !== undefined) {
+      requireCompanyAccess(user, Number(body.active_company_id), 'view');
+    }
     ['active_company_id', 'active_year', 'active_period', 'active_currency', 'active_fx_mode', 'active_display_unit'].forEach((key) => {
       if (body[key] !== undefined) setSetting(key, body[key]);
     });
@@ -80,8 +87,8 @@ async function handleSystemRoutes({
   }
 
   if (route === '/api/dashboard') {
-    requireAuth(req);
     const ctx = getContext(url.searchParams);
+    requirePermission(req, 'dashboard', 'view', { companyId: ctx.companyId });
     const report = buildReport(ctx);
     const lastImport = db.prepare('SELECT * FROM import_sessions WHERE company_id = ? ORDER BY imported_at DESC LIMIT 1').get(ctx.companyId);
     const coaCount = db.prepare('SELECT COUNT(*) AS total FROM chart_of_accounts WHERE company_id = ?').get(ctx.companyId).total;
@@ -109,26 +116,29 @@ async function handleSystemRoutes({
   }
 
   if (route === '/api/sample-data/load' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'settings', 'admin');
     ok(res, loadRealisticSampleData(user));
     return true;
   }
 
   if (route === '/api/report') {
-    requireAuth(req);
-    ok(res, buildReport(getContext(url.searchParams)));
+    const ctx = getContext(url.searchParams);
+    requirePermission(req, 'report', 'view', { companyId: ctx.companyId });
+    ok(res, buildReport(ctx));
     return true;
   }
 
   if (route === '/api/trial-balance') {
-    requireAuth(req);
-    ok(res, buildTrialBalance(getContext(url.searchParams)));
+    const ctx = getContext(url.searchParams);
+    requirePermission(req, 'trialbalance', 'view', { companyId: ctx.companyId });
+    ok(res, buildTrialBalance(ctx));
     return true;
   }
 
   if (route === '/api/trial-balance/validation') {
-    requireAuth(req);
-    ok(res, validateTrialBalance(getContext(url.searchParams)));
+    const ctx = getContext(url.searchParams);
+    requirePermission(req, 'trialbalance', 'validate', { companyId: ctx.companyId });
+    ok(res, validateTrialBalance(ctx));
     return true;
   }
 

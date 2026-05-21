@@ -4,13 +4,20 @@ const { db } = require('../db');
 const { hashPassword } = require('../security');
 const { sha256 } = require('../security');
 const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
-const { requireAuth, isGlobalSaUsername, parseCookies, settingNumber, cleanupStaleSessions } = require('../services/auth-service');
-const { getSetting, setSetting, listCompanies } = require('../services/settings-service');
+const { isGlobalSaUsername, parseCookies, settingNumber, cleanupStaleSessions } = require('../services/auth-service');
+const { getSetting, setSetting } = require('../services/settings-service');
 const { logEvent } = require('../services/log-service');
 const { clearCompanyYearData, dataCounts, companyDeleteCounts } = require('../services/admin-maintenance-service');
 const { seedMasterData, seedSummaryRules } = require('../services/seed-service');
 const { seedValidationRules } = require('../services/validation-rule-service');
 const { autoBackupBeforeDestructive, createBackup } = require('../services/backup-service');
+const {
+  requirePermission,
+  requireCompanyAccess,
+  visibleCompaniesForUser,
+  listPermissionMatrix,
+  saveUserPermissions,
+} = require('../services/permission-service');
 
 function nowIso() {
   return new Date().toISOString();
@@ -45,13 +52,28 @@ function currentTokenHash(req) {
 async function handleAdminRoutes({
   req,
   res,
+  url,
   method,
   route,
 }) {
+  if (route === '/api/admin/permissions' && method === 'GET') {
+    requirePermission(req, 'permissions', 'view');
+    ok(res, listPermissionMatrix(url?.searchParams?.get('userId')));
+    return true;
+  }
+
+  if (route === '/api/admin/permissions' && method === 'POST') {
+    const user = requirePermission(req, 'permissions', 'edit');
+    const body = await parseBody(req);
+    ok(res, saveUserPermissions(asNumber(body.userId, 'userId'), body, user));
+    return true;
+  }
+
   if (route === '/api/admin/clear-company-data' && method === 'POST') {
-    const user = requireAuth(req, 'SA');
+    const user = requirePermission(req, 'dataadmin', 'delete');
     const body = await parseBody(req);
     const companyId = asNumber(getSetting('active_company_id'), 'companyId');
+    requireCompanyAccess(user, companyId, 'manage');
     const year = asNumber(getSetting('active_year'), 'year');
     const company = db.prepare('SELECT id, code FROM companies WHERE id = ?').get(companyId);
     if (!company) throw httpError(404, 'COMPANY_NOT_FOUND', 'A kiválasztott cég nem található.');
@@ -92,21 +114,22 @@ async function handleAdminRoutes({
   }
 
   if (route === '/api/admin/data-counts' && method === 'GET') {
-    requireAuth(req, 'SA');
+    const user = requirePermission(req, 'dataadmin', 'view');
     const companyId = asNumber(getSetting('active_company_id'), 'companyId');
+    requireCompanyAccess(user, companyId, 'view');
     const year = asNumber(getSetting('active_year'), 'year');
     ok(res, dataCounts(companyId, year));
     return true;
   }
 
   if (route === '/api/companies' && method === 'GET') {
-    requireAuth(req);
-    ok(res, { companies: listCompanies(false) });
+    const user = requirePermission(req, 'companies', 'view');
+    ok(res, { companies: visibleCompaniesForUser(user, false) });
     return true;
   }
 
   if (route === '/api/companies' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'companies', 'edit');
     const body = await parseBody(req);
     const info = db.prepare(`
       INSERT INTO companies (code, name, fiscal_year_start, base_currency, logo_file_name, logo_data, active, created_at, updated_at)
@@ -126,13 +149,13 @@ async function handleAdminRoutes({
     seedSummaryRules(info.lastInsertRowid);
     seedValidationRules(info.lastInsertRowid);
     logEvent({ companyId: info.lastInsertRowid, userId: user.id, username: user.username, severity: 'AUDIT', module: 'companies', action: 'create', details: body.code });
-    ok(res, { companies: listCompanies(false) });
+    ok(res, { companies: visibleCompaniesForUser(user, false) });
     return true;
   }
 
   if (route.startsWith('/api/companies/') && method === 'PATCH') {
-    const user = requireAuth(req, 'ADMIN');
     const id = asNumber(route.split('/').pop(), 'id');
+    const user = requirePermission(req, 'companies', 'edit', { companyId: id });
     const body = await parseBody(req);
     db.prepare(`
       UPDATE companies
@@ -150,13 +173,13 @@ async function handleAdminRoutes({
       id
     );
     logEvent({ companyId: id, userId: user.id, username: user.username, severity: 'AUDIT', module: 'companies', action: 'update', details: String(id) });
-    ok(res, { companies: listCompanies(false) });
+    ok(res, { companies: visibleCompaniesForUser(user, false) });
     return true;
   }
 
   if (route.startsWith('/api/companies/') && method === 'DELETE') {
-    const user = requireAuth(req, 'SA');
     const id = asNumber(route.split('/').pop(), 'id');
+    const user = requirePermission(req, 'companies', 'delete', { companyId: id });
     const company = db.prepare('SELECT id, code, name FROM companies WHERE id = ?').get(id);
     if (!company) throw httpError(404, 'COMPANY_NOT_FOUND', 'A kiválasztott cég nem található.');
     const companyCount = db.prepare('SELECT COUNT(*) AS total FROM companies').get().total;
@@ -193,12 +216,12 @@ async function handleAdminRoutes({
       action: 'delete',
       details: `${company.code}: ${JSON.stringify(counts)}`,
     });
-    ok(res, { deleted: true, company, counts, safetyBackup: safetyBackup?.file || '', activeCompanyId: nextCompany?.id || activeCompanyId, companies: listCompanies(false) });
+    ok(res, { deleted: true, company, counts, safetyBackup: safetyBackup?.file || '', activeCompanyId: nextCompany?.id || activeCompanyId, companies: visibleCompaniesForUser(user, false) });
     return true;
   }
 
   if (route === '/api/users' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'users', 'view');
     const users = db.prepare(`
       SELECT
         id,
@@ -227,7 +250,7 @@ async function handleAdminRoutes({
   }
 
   if (route === '/api/users' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'users', 'edit');
     const body = await parseBody(req);
     const username = String(required(body.username, 'username')).trim();
     const requestedRole = String(body.role || 'USER').toUpperCase();
@@ -257,7 +280,7 @@ async function handleAdminRoutes({
   }
 
   if (route.startsWith('/api/users/') && method === 'PATCH') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'users', 'edit');
     const id = asNumber(route.split('/').pop(), 'id');
     const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!target || isGlobalSaUsername(target.username)) throw httpError(404, 'USER_NOT_FOUND', 'A felhasznalo nem talalhato.');
@@ -285,7 +308,7 @@ async function handleAdminRoutes({
   }
 
   if (route.startsWith('/api/users/') && route.endsWith('/unlock') && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'users', 'edit');
     const id = asNumber(route.split('/')[3], 'id');
     const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!target || isGlobalSaUsername(target.username)) throw httpError(404, 'USER_NOT_FOUND', 'A felhasznalo nem talalhato.');
@@ -297,7 +320,7 @@ async function handleAdminRoutes({
   }
 
   if (route.startsWith('/api/users/') && route.endsWith('/reset-password') && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'users', 'edit');
     const id = asNumber(route.split('/')[3], 'id');
     const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!target || isGlobalSaUsername(target.username)) throw httpError(404, 'USER_NOT_FOUND', 'A felhasznalo nem talalhato.');
@@ -318,7 +341,7 @@ async function handleAdminRoutes({
   }
 
   if (route.startsWith('/api/users/') && route.endsWith('/revoke-sessions') && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'users', 'admin');
     const id = asNumber(route.split('/')[3], 'id');
     const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
     if (!target || isGlobalSaUsername(target.username)) throw httpError(404, 'USER_NOT_FOUND', 'A felhasznalo nem talalhato.');
@@ -331,7 +354,7 @@ async function handleAdminRoutes({
   }
 
   if (route === '/api/admin/sessions' && method === 'GET') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'sessions', 'view');
     const currentHash = currentTokenHash(req);
     const cleanup = cleanupStaleSessions();
     if (cleanup.total) {
@@ -375,7 +398,7 @@ async function handleAdminRoutes({
   }
 
   if (route.startsWith('/api/admin/sessions/') && route.endsWith('/revoke') && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'sessions', 'admin');
     const tokenHash = decodeURIComponent(route.slice('/api/admin/sessions/'.length, -'/revoke'.length));
     const session = db.prepare(`
       SELECT s.*, u.username, u.role

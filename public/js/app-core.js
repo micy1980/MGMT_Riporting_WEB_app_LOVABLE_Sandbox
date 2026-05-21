@@ -35,6 +35,7 @@
       summaryRules: [],
       logType: 'all',
       logScope: 'company',
+      permissionUserId: '',
       settingsMainTab: localStorage.getItem('mgmSettingsMainTab') || 'general',
       settingsGeneralTab: localStorage.getItem('mgmSettingsGeneralTab') || 'system',
       settingsAccountsTab: localStorage.getItem('mgmSettingsAccountsTab') || 'profile',
@@ -68,6 +69,7 @@
       ['backup', 'Backup', 'ADMIN'],
       ['logs', 'Naplók', 'USER'],
       ['settings', 'Beállítások', 'ADMIN'],
+      ['permissions', 'JogosultsĂˇgok', 'SA'],
       ['license', 'Licensz', 'ADMIN'],
       ['dataadmin', 'Adatkarbantartás', 'SA'],
     ] },
@@ -106,6 +108,7 @@
     LC: 'license.svg',
     GE: 'license.svg',
     JC: 'password.svg',
+    JO: 'password.svg',
     KI: 'logout.svg',
   };
 
@@ -150,6 +153,9 @@
       ] },
     ],
     admin: [
+      { title: 'Biztonság', items: [
+        { label: 'Jogosultságok', page: 'permissions', glyph: 'JO', minRole: 'SA', description: 'Felhasználói modul- és cégjogok.' },
+      ] },
       { title: 'Törzsek', items: [
         { label: 'Cégek', page: 'companies', glyph: 'CE', minRole: 'ADMIN', description: 'Cégek és aktív riport környezet.' },
         { label: 'Felhasználók', page: 'users', glyph: 'FE', minRole: 'ADMIN', description: 'Hozzáférések és szerepkörök.' },

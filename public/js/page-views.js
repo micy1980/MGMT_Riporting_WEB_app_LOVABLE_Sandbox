@@ -841,6 +841,129 @@ async function renderLogs() {
   `);
 }
 
+const permissionRoleLevel = { VIEWER: 1, USER: 2, ADMIN: 3, SA: 4 };
+const permissionActionLabels = {
+  view: 'Megtekintés',
+  import: 'Import',
+  validate: 'Validálás',
+  activate: 'Aktiválás',
+  edit: 'Módosítás',
+  delete: 'Törlés',
+  export: 'Export',
+  admin: 'Admin',
+  restore: 'Restore',
+};
+
+function permissionRoleAllows(role, minRole) {
+  return (permissionRoleLevel[role] || 0) >= (permissionRoleLevel[minRole] || 0);
+}
+
+function permissionMap(rows = [], keyFn) {
+  const map = new Map();
+  rows.forEach((row) => map.set(keyFn(row), row));
+  return map;
+}
+
+async function renderPermissions() {
+  const query = state.permissionUserId ? `?userId=${encodeURIComponent(state.permissionUserId)}` : '';
+  const data = await api(`/api/admin/permissions${query}`);
+  state.permissionUserId = String(data.selectedUserId || '');
+  const users = data.users || [];
+  const companies = data.companies || [];
+  const modules = data.modules || [];
+  const actions = data.actions || [];
+  const selectedUser = users.find((user) => Number(user.id) === Number(data.selectedUserId)) || users[0] || {};
+  const readOnly = selectedUser.role === 'SA' || Number(selectedUser.id) === Number(state.user?.id);
+  const companyRowsSaved = (data.companyPermissions || []).length > 0;
+  const companyMap = permissionMap(data.companyPermissions || [], (row) => String(row.companyId));
+  const moduleMap = permissionMap(data.modulePermissions || [], (row) => `${row.moduleKey}:${row.actionKey}`);
+  const userOptions = users.map((user) => `
+    <option value="${esc(user.id)}" ${Number(user.id) === Number(data.selectedUserId) ? 'selected' : ''}>
+      ${esc(user.displayName || user.username)} / ${esc(user.role)}
+    </option>
+  `).join('');
+  const companyHeaders = [
+    { label: 'Kód', key: 'code', width: 100 },
+    { label: 'Cég', key: 'name', width: 260 },
+    {
+      label: 'Láthatja',
+      key: 'canView',
+      width: 110,
+      className: 'center checkbox-cell',
+      render: (company) => {
+        const saved = companyMap.get(String(company.id));
+        const checked = selectedUser.role === 'SA' || (!companyRowsSaved ? true : Boolean(saved?.canView || saved?.canManage));
+        return `<input type="checkbox" data-company-permission="canView" ${checked ? 'checked' : ''} ${readOnly ? 'disabled' : ''}>`;
+      },
+    },
+    {
+      label: 'Kezelheti',
+      key: 'canManage',
+      width: 110,
+      className: 'center checkbox-cell',
+      render: (company) => {
+        const saved = companyMap.get(String(company.id));
+        const checked = selectedUser.role === 'SA' || (!companyRowsSaved ? true : Boolean(saved?.canManage));
+        return `<input type="checkbox" data-company-permission="canManage" ${checked ? 'checked' : ''} ${readOnly ? 'disabled' : ''}>`;
+      },
+    },
+  ];
+  const companyRows = companies.map((company) => ({ ...company, rowAttrs: `data-permission-company data-company-id="${esc(company.id)}"` }));
+  const matrixHeaders = [
+    { label: 'Modul', key: 'module', width: 230, render: (module) => `<strong>${esc(module.label || module.key)}</strong><br><span class="muted">${esc(module.area || '')}</span>` },
+    ...actions.map((action) => ({
+      label: permissionActionLabels[action.key] || action.label || action.key,
+      key: action.key,
+      width: 104,
+      className: 'center checkbox-cell',
+      render: (module) => {
+        const minRole = module.actions?.[action.key] || '';
+        const available = Boolean(minRole);
+        const roleAllowed = selectedUser.role === 'SA' || permissionRoleAllows(selectedUser.role, minRole);
+        const saved = moduleMap.get(`${module.key}:${action.key}`);
+        const checked = available && (selectedUser.role === 'SA' || (roleAllowed && (saved ? Boolean(saved.allowed) : true)));
+        const disabled = readOnly || !available || !roleAllowed;
+        const title = available ? `Minimum szerepkör: ${minRole}` : 'Nem értelmezett művelet ennél a modulnál';
+        return `<input type="checkbox" data-module-permission data-module-key="${esc(module.key)}" data-action-key="${esc(action.key)}" title="${esc(title)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`;
+      },
+    })),
+  ];
+  const note = selectedUser.role === 'SA'
+    ? '<div class="notice warn">Az SA felhasználó teljes jogosultságú, a mátrix nem szűkíti.</div>'
+    : (Number(selectedUser.id) === Number(state.user?.id) ? '<div class="notice warn">A saját jogosultsági mátrixod nem módosítható.</div>' : '');
+  content(`
+    ${pageHead('Jogosultságok', 'Felhasználói modul- és cégjogok.')}
+    <section class="panel permissions-panel">
+      <form data-form="permissions-save" class="grid">
+        <div class="permissions-toolbar">
+          <label>Felhasználó
+            <select name="permissionUserId" data-permission-user>${userOptions}</select>
+          </label>
+          <button type="submit" ${readOnly ? 'disabled' : ''}>Mentés</button>
+        </div>
+        ${note}
+        <div class="permissions-grid">
+          <section class="flat-panel">
+            <h2>Cégszintű jogok</h2>
+            ${table(companyHeaders, companyRows, 'Nincs vállalat.', { scope: 'permissions-companies', reorder: true, className: 'stable-edit-table permissions-company-table' })}
+          </section>
+          <section class="flat-panel">
+            <h2>Modul műveletek</h2>
+            ${table(matrixHeaders, modules, 'Nincs modul.', { scope: 'permissions-modules', reorder: true, className: 'stable-edit-table permissions-matrix-table' })}
+          </section>
+        </div>
+        <div id="permissionsMessage" class="success-text"></div>
+      </form>
+    </section>
+  `);
+  document.querySelectorAll('.permissions-company-table tbody tr').forEach((row, index) => {
+    const company = companies[index];
+    if (!company) return;
+    row.dataset.permissionCompany = '1';
+    row.dataset.companyId = String(company.id);
+  });
+}
+
 async function renderSettings() {
   const data = await api('/api/settings');
   const editable = Object.fromEntries(data.settings.map((row) => [row.key, row.value]));
@@ -1157,6 +1280,7 @@ async function renderProfile() {
       renderBackup,
       renderLogs,
       renderSettings,
+      renderPermissions,
       refreshLogsTable,
       renderLicense,
       renderProfile,

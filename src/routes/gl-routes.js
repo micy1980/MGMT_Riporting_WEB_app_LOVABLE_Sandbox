@@ -3,6 +3,7 @@ const { httpError, ok, parseBody, asNumber } = require('../http-utils');
 const { requireAuth } = require('../services/auth-service');
 const { getSetting, activeCompanyId } = require('../services/settings-service');
 const { logEvent } = require('../services/log-service');
+const { requirePermission, requireCompanyAccess } = require('../services/permission-service');
 const {
   getImportTableFromBody,
   parseJsonField,
@@ -22,6 +23,10 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+function glSessionCompanyId(id) {
+  return db.prepare("SELECT company_id AS companyId FROM import_sessions WHERE id = ? AND import_type = 'GL'").get(id)?.companyId;
+}
+
 async function handleGlRoutes({
   req,
   res,
@@ -30,9 +35,9 @@ async function handleGlRoutes({
   route,
 }) {
   if (route === '/api/gl/preview' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
-    const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'gl', 'import', { companyId, companyMode: 'manage' });
+    const body = await parseBody(req);
     const table = getImportTableFromBody(body);
     const explicitMapping = parseJsonField(body.columnMapping || body.mapping, {});
     const autoMapping = buildAutoColumnMapping(table.columns, GL_IMPORT_FIELDS);
@@ -54,9 +59,9 @@ async function handleGlRoutes({
   }
 
   if (route === '/api/gl/import' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
-    const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'gl', 'import', { companyId, companyMode: 'manage' });
+    const body = await parseBody(req);
     const year = asNumber(body.year || getSetting('active_year'), 'year');
     const month = asNumber(body.month || getSetting('active_period'), 'month');
     const scenario = 'ACT';
@@ -151,7 +156,7 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-sessions/') && method === 'GET') {
-    requireAuth(req, 'USER');
+    const user = requirePermission(req, 'gl', 'view');
     const id = asNumber(route.split('/').pop(), 'id');
     const session = db.prepare(`
       SELECT s.*, c.code AS companyCode, c.name AS companyName, u.username AS importedByName, au.username AS activatedByName,
@@ -171,6 +176,7 @@ async function handleGlRoutes({
       WHERE s.id = ? AND s.import_type = 'GL'
     `).get(id);
     if (!session) throw httpError(404, 'IMPORT_NOT_FOUND', 'Az import nem található.');
+    requireCompanyAccess(user, session.company_id, 'view');
     const rows = db.prepare(`
       SELECT *
       FROM gl_import_rows
@@ -187,16 +193,16 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-sessions/') && route.endsWith('/validate') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
+    const user = requirePermission(req, 'gl', 'validate', { companyId: glSessionCompanyId(id), companyMode: 'manage' });
     const result = updateGlSessionValidation(id);
     logEvent({ companyId: result.session.company_id, userId: user.id, username: user.username, severity: result.status === 'READY' || result.status === 'ACTIVE' || result.status === 'GL_DELETED' ? 'AUDIT' : 'WARNING', module: 'validation', action: 'gl_revalidate', details: `${result.session.batch_id}: ${result.status}` });
     return ok(res, { status: result.status, ...glValidationSummary(result) });
   }
 
   if (route.startsWith('/api/gl/import-sessions/') && route.endsWith('/refresh-names') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
+    const user = requirePermission(req, 'gl', 'edit', { companyId: glSessionCompanyId(id), companyMode: 'manage' });
     const body = await parseBody(req);
     const session = db.prepare('SELECT * FROM import_sessions WHERE id = ? AND import_type = ?').get(id, 'GL');
     if (!session) throw httpError(404, 'IMPORT_NOT_FOUND', 'Az import nem található.');
@@ -224,8 +230,8 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-sessions/') && route.endsWith('/activate') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
+    const user = requirePermission(req, 'gl', 'activate', { companyId: glSessionCompanyId(id), companyMode: 'manage' });
     const body = await parseBody(req);
     const validation = updateGlSessionValidation(id);
     const session = validation.session;
@@ -274,8 +280,8 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-sessions/') && route.endsWith('/soft-ok') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
+    const user = requirePermission(req, 'gl', 'validate', { companyId: glSessionCompanyId(id), companyMode: 'manage' });
     const session = db.prepare('SELECT * FROM import_sessions WHERE id = ? AND import_type = ?').get(id, 'GL');
     if (!session) throw httpError(404, 'IMPORT_NOT_FOUND', 'Az import nem található.');
     const info = db.prepare(`
@@ -294,6 +300,7 @@ async function handleGlRoutes({
     const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
     const row = db.prepare('SELECT * FROM gl_import_rows WHERE id = ?').get(id);
+    if (row) requirePermission(req, 'gl', 'validate', { companyId: row.company_id, companyMode: 'manage' });
     if (!row) throw httpError(404, 'ROW_NOT_FOUND', 'Az import sor nem található.');
     db.prepare('UPDATE gl_import_rows SET soft_ok = 1, updated_at = ? WHERE id = ?').run(nowIso(), id);
     const result = updateGlSessionValidation(row.session_id);
@@ -305,6 +312,7 @@ async function handleGlRoutes({
     const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').at(-2), 'id');
     const row = db.prepare('SELECT * FROM gl_import_rows WHERE id = ?').get(id);
+    if (row) requirePermission(req, 'gl', 'edit', { companyId: row.company_id, companyMode: 'manage' });
     if (!row) throw httpError(404, 'ROW_NOT_FOUND', 'Az import sor nem talalhato.');
     const coa = db.prepare(`
       SELECT gl_name
@@ -323,8 +331,8 @@ async function handleGlRoutes({
   }
 
   if (route === '/api/import-sessions') {
-    requireAuth(req);
     const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    requirePermission(req, 'gl', 'view', { companyId });
     const importType = String(url.searchParams.get('importType') || '').trim().toUpperCase();
     const typeFilter = importType ? 'AND s.import_type = ?' : '';
     const params = importType ? [companyId, importType] : [companyId];

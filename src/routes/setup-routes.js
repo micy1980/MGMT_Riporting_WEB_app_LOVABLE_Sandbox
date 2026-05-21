@@ -5,6 +5,7 @@ const { getSetting, setSetting, activeCompanyId } = require('../services/setting
 const { logEvent, logAuditChanges } = require('../services/log-service');
 const { parseJsonField, isTruthy, getImportTableFromBody } = require('../services/import-service');
 const { listImportTemplates, listSummaryRules } = require('../services/import-setup-service');
+const { requirePermission } = require('../services/permission-service');
 const {
   reportStructurePayload,
   normalizeReportStructure,
@@ -430,7 +431,7 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/ui-labels' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'settings', 'view');
     ok(res, {
       labels: listUiLabels(),
       settings: {
@@ -442,7 +443,7 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/ui-labels' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
     if (body.settings) {
       if (body.settings.uiLanguage !== undefined) setSetting('ui_language', body.settings.uiLanguage === 'en' ? 'en' : 'hu');
@@ -469,7 +470,7 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/ui-labels/import' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
+    const user = requirePermission(req, 'settings', 'edit');
     const body = await parseBody(req);
     const importTable = getImportTableFromBody(body);
     const imported = importedUiLabelsFromRows(importTable.rows || []);
@@ -500,15 +501,15 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/validation-rules' && method === 'GET') {
-    requireAuth(req, 'ADMIN');
+    requirePermission(req, 'validationRules', 'view', { companyId: activeCompanyId() });
     ok(res, listValidationRules(activeCompanyId()));
     return true;
   }
 
   if (route === '/api/validation-rules' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'validationRules', 'edit', { companyId });
     const result = saveValidationRules(companyId, body.rules || [], user.id);
     logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'validation', action: 'save_rules', details: `${(body.rules || []).length} szabaly` });
     ok(res, result);
