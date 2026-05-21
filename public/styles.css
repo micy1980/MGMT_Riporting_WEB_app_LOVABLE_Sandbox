@@ -3191,6 +3191,30 @@ button.row-status {
   vertical-align: middle;
 }
 
+.permission-na,
+.permission-role-limit {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 18px;
+  margin: 0 auto;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.permission-na {
+  color: #93a6b7;
+}
+
+.permission-role-limit {
+  padding: 0 6px;
+  border: 1px solid #d1dbe5;
+  background: #eef3f7;
+  color: #66798b;
+}
+
 .master-inline-form label {
   min-width: 0;
 }

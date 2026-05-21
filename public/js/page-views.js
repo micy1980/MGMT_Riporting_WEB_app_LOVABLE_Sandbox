@@ -919,11 +919,17 @@ async function renderPermissions() {
       render: (module) => {
         const minRole = module.actions?.[action.key] || '';
         const available = Boolean(minRole);
+        if (!available) {
+          return '<span class="permission-na" title="Ez a művelet ennél a modulnál nem értelmezett">-</span>';
+        }
         const roleAllowed = selectedUser.role === 'SA' || permissionRoleAllows(selectedUser.role, minRole);
+        if (!roleAllowed) {
+          return `<span class="permission-role-limit" title="Minimum szerepkör: ${esc(minRole)}">${esc(minRole)}</span>`;
+        }
         const saved = moduleMap.get(`${module.key}:${action.key}`);
-        const checked = available && (selectedUser.role === 'SA' || (roleAllowed && (saved ? Boolean(saved.allowed) : true)));
-        const disabled = readOnly || !available || !roleAllowed;
-        const title = available ? `Minimum szerepkör: ${minRole}` : 'Nem értelmezett művelet ennél a modulnál';
+        const checked = selectedUser.role === 'SA' || (saved ? Boolean(saved.allowed) : true);
+        const disabled = readOnly;
+        const title = readOnly ? `Minimum szerepkör: ${minRole}; nem szerkeszthető ennél a felhasználónál` : `Minimum szerepkör: ${minRole}`;
         return `<input type="checkbox" data-module-permission data-module-key="${esc(module.key)}" data-action-key="${esc(action.key)}" title="${esc(title)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>`;
       },
     })),
