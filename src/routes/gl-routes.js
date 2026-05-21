@@ -1,6 +1,5 @@
 const { db } = require('../db');
 const { httpError, ok, parseBody, asNumber } = require('../http-utils');
-const { requireAuth } = require('../services/auth-service');
 const { getSetting, activeCompanyId } = require('../services/settings-service');
 const { logEvent } = require('../services/log-service');
 const { requirePermission, requireCompanyAccess } = require('../services/permission-service');
@@ -297,10 +296,10 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-rows/') && route.endsWith('/soft-ok') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
+    let user;
     const id = asNumber(route.split('/').at(-2), 'id');
     const row = db.prepare('SELECT * FROM gl_import_rows WHERE id = ?').get(id);
-    if (row) requirePermission(req, 'gl', 'validate', { companyId: row.company_id, companyMode: 'manage' });
+    if (row) user = requirePermission(req, 'gl', 'validate', { companyId: row.company_id, companyMode: 'manage' });
     if (!row) throw httpError(404, 'ROW_NOT_FOUND', 'Az import sor nem található.');
     db.prepare('UPDATE gl_import_rows SET soft_ok = 1, updated_at = ? WHERE id = ?').run(nowIso(), id);
     const result = updateGlSessionValidation(row.session_id);
@@ -309,10 +308,10 @@ async function handleGlRoutes({
   }
 
   if (route.startsWith('/api/gl/import-rows/') && route.endsWith('/refresh-name') && method === 'POST') {
-    const user = requireAuth(req, 'USER');
+    let user;
     const id = asNumber(route.split('/').at(-2), 'id');
     const row = db.prepare('SELECT * FROM gl_import_rows WHERE id = ?').get(id);
-    if (row) requirePermission(req, 'gl', 'edit', { companyId: row.company_id, companyMode: 'manage' });
+    if (row) user = requirePermission(req, 'gl', 'edit', { companyId: row.company_id, companyMode: 'manage' });
     if (!row) throw httpError(404, 'ROW_NOT_FOUND', 'Az import sor nem talalhato.');
     const coa = db.prepare(`
       SELECT gl_name

@@ -9,7 +9,12 @@ const { getLicense, getLicenseDaysLeft } = require('../services/license-service'
 const { buildReport, buildTrialBalance, validateTrialBalance } = require('../services/report-service');
 const { loadRealisticSampleData } = require('../services/sample-data-service');
 const { appNow, getTimeSettings } = require('../services/time-service');
-const { requirePermission, requireCompanyAccess, visibleCompaniesForUser } = require('../services/permission-service');
+const {
+  requirePermission,
+  requireCompanyAccess,
+  visibleCompaniesForUser,
+  effectivePermissionsForUser,
+} = require('../services/permission-service');
 
 function nowIso() {
   return appNow().toISOString();
@@ -61,6 +66,7 @@ async function handleSystemRoutes({
       },
       timeSettings: getTimeSettings(),
       license: getLicense(),
+      permissions: effectivePermissionsForUser(user),
     });
     return true;
   }

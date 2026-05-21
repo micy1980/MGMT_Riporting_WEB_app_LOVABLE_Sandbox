@@ -7,6 +7,8 @@ const {
   iconByGlyph,
   iconByModule,
   moduleAreaCatalog,
+  permissionByPage,
+  permissionByAction,
 } = window.MGM_CORE;
 const state = createInitialState();
 const {
@@ -102,6 +104,9 @@ const {
   iconPath,
   esc,
   can,
+  canPermission,
+  permissionByPage,
+  permissionByAction,
   openAppWindow,
   openDataAdminWindow,
   refreshWindowStatusbars,
@@ -163,6 +168,7 @@ const {
   setWindowMessage,
   setScopedMessage,
   pageWindowId,
+  canPermission,
 });
 
 const {
@@ -194,6 +200,7 @@ const {
   colGroup,
   fixedTableStyle,
   can,
+  canPermission,
   pageHead,
   contextQuery,
   content,
@@ -266,6 +273,7 @@ const {
   esc,
   fmt,
   can,
+  canPermission,
   selectOptions,
   resizableTh,
   applyColumnOrder,
@@ -313,11 +321,17 @@ const {
   contextQuery,
   content,
   can,
+  canPermission,
   wildcardMatch,
 });
 
 function can(minRole) {
   return roleLevel[state.user?.role] >= roleLevel[minRole];
+}
+
+function canPermission(moduleKey, actionKey = 'view') {
+  if (!moduleKey) return true;
+  return Boolean(state.permissions?.modules?.[moduleKey]?.[actionKey]);
 }
 
 function displayUnit() {

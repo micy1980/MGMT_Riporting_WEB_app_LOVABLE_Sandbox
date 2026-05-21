@@ -819,7 +819,7 @@
         <div class="decision">
           <strong>Döntés:</strong> riportfejlesztés csak akkor induljon, ha az alap admin, session, jogosultság és biztonsági beállítások stabilan működnek. A következő kör fókusza: jogosultsági mátrix, naplózás keményítése, SMTP/email, session-security finomhangolás és 2FA-kompatibilis struktúra.
         </div>
-        <p class="note"><strong>Frissítve: 2026-05-21.</strong> Jogosultsági mátrix első köre elkészült külön Admin ablakban, új jogosultsági táblákkal és backend guarddal az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance és GL import fő útvonalain. A mátrix UI-ban a nem értelmezett műveletek checkbox helyett kötőjelet kapnak; SA-ként a magasabb alap szerepkörű jogok is adhatók, checkbox mellett ADMIN/SA minimum jelöléssel. Az explicit SA által mentett mátrixjog backend oldalon is felülírja a user alap szerepkörét.</p>
+        <p class="note"><strong>Frissítve: 2026-05-21.</strong> Jogosultsági mátrix első köre elkészült külön Admin ablakban, új jogosultsági táblákkal és backend guarddal az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance, GL import, COA, budget, árfolyam és riport törzsadat fő útvonalain. A mátrix UI-ban a nem értelmezett műveletek checkbox helyett kötőjelet kapnak; SA-ként a magasabb alap szerepkörű jogok is adhatók, checkbox mellett ADMIN/SA minimum jelöléssel. Az explicit SA által mentett mátrixjog backend oldalon is felülírja a user alap szerepkörét. A frontend menü, modulindító és fő műveleti gombok a bootstrapben kapott effektív jogosultságokból dolgoznak.</p>
         <table class="checklist">
           <thead>
             <tr>
@@ -879,16 +879,16 @@
               <td>Jogosultsági mátrix külön Admin ablakban elkészült. Modul + művelet szinten kezeli: megtekintés, import, validálás, aktiválás, módosítás, törlés, export, admin és restore jogosultság.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Cégszintű jogosultság</td>
-              <td>User-cég hozzárendelés első köre elkészült: láthatja/kezelheti jogok, cégváltó és fő admin/riport/GL útvonalak figyelembe veszik. Teljes COA/budget/egyéb route audit még hátra van.</td>
+              <td>User-cég hozzárendelés első köre elkészült: láthatja/kezelheti jogok, cégváltó és fő admin/riport/GL/COA/budget útvonalak figyelembe veszik. A további riport-specifikus részjogok a riportépítéskor finomíthatók.</td>
             </tr>
             <tr>
-              <td><input type="checkbox"></td>
+              <td><input type="checkbox" checked></td>
               <td><span class="tag p0">P0</span></td>
               <td>Jogosultság backend</td>
-              <td>Backend guard első köre elkészült az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance és GL import fő műveleteire. SA nem szűkíthető mátrixszal, saját mátrix mentése tiltott, a globális lenkei.peter tartalék SA nem jelenik meg normál userként. A maradék modulok teljes route auditja még hátra van.</td>
+              <td>Backend guard első és második köre elkészült az admin, beállítás, backup, napló, licensz, validáció, riport/trial balance, GL import, COA, budget, árfolyam, import template, sorszabály és riport törzsadat fő műveleteire. SA nem szűkíthető mátrixszal, saját mátrix mentése tiltott, a globális lenkei.peter tartalék SA nem jelenik meg normál userként.</td>
             </tr>
             <tr>
               <td><input type="checkbox"></td>

@@ -1,6 +1,5 @@
 const { db } = require('../db');
 const { ok, parseBody, required, asNumber } = require('../http-utils');
-const { requireAuth } = require('../services/auth-service');
 const { getSetting, setSetting, activeCompanyId } = require('../services/settings-service');
 const { logEvent, logAuditChanges } = require('../services/log-service');
 const { parseJsonField, isTruthy, getImportTableFromBody } = require('../services/import-service');
@@ -20,6 +19,10 @@ const { listValidationRules, saveValidationRules } = require('../services/valida
 
 function nowIso() {
   return new Date().toISOString();
+}
+
+function importPermissionModule(importType = 'coa') {
+  return String(importType || '').toLowerCase() === 'gl' ? 'gl' : 'coa';
 }
 
 const DEFAULT_UI_LABELS = [
@@ -330,21 +333,21 @@ async function handleSetupRoutes({
   route,
 }) {
   if (route === '/api/import/templates' && method === 'GET') {
-    requireAuth(req, 'USER');
     const importType = String(url.searchParams.get('importType') || 'coa').toLowerCase();
     const companyId = activeCompanyId();
+    requirePermission(req, importPermissionModule(importType), 'import', { companyId, companyMode: 'manage' });
     ok(res, { templates: listImportTemplates(importType, companyId) });
     return true;
   }
 
   if (route === '/api/import/templates' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const importType = String(body.importType || 'coa').toLowerCase();
+    const companyId = activeCompanyId();
+    const user = requirePermission(req, importPermissionModule(importType), 'import', { companyId, companyMode: 'manage' });
     const name = String(required(body.name, 'name')).trim();
     const mapping = parseJsonField(body.mapping || body.columnMapping, {});
     const selectedRuleIds = parseJsonField(body.selectedRuleIds, []);
-    const companyId = activeCompanyId();
     db.prepare(`
       INSERT INTO import_templates
         (company_id, import_type, name, mapping_json, selected_rule_ids_json, include_summary_rows, include_inactive, created_by, created_at, updated_at)
@@ -373,9 +376,10 @@ async function handleSetupRoutes({
   }
 
   if (route.startsWith('/api/import/templates/') && method === 'DELETE') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').pop(), 'id');
     const companyId = activeCompanyId();
+    const template = db.prepare('SELECT import_type AS importType FROM import_templates WHERE id = ? AND company_id = ?').get(id, companyId);
+    const user = requirePermission(req, importPermissionModule(template?.importType || 'coa'), 'import', { companyId, companyMode: 'manage' });
     db.prepare('DELETE FROM import_templates WHERE id = ? AND company_id = ?').run(id, companyId);
     logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'templates', action: 'delete', details: String(id) });
     ok(res, {});
@@ -383,16 +387,17 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/summary-rules' && method === 'GET') {
-    requireAuth(req, 'USER');
-    ok(res, { rules: listSummaryRules(false, activeCompanyId()) });
+    const companyId = activeCompanyId();
+    requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
+    ok(res, { rules: listSummaryRules(false, companyId) });
     return true;
   }
 
   if (route === '/api/summary-rules' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const name = String(required(body.name, 'name')).trim();
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
     db.prepare(`
       INSERT INTO summary_rules (company_id, name, rule_type, column_name, operator, match_value, active, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -421,9 +426,9 @@ async function handleSetupRoutes({
   }
 
   if (route.startsWith('/api/summary-rules/') && method === 'DELETE') {
-    const user = requireAuth(req, 'USER');
     const id = asNumber(route.split('/').pop(), 'id');
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'delete', { companyId, companyMode: 'manage' });
     db.prepare('DELETE FROM summary_rules WHERE id = ? AND company_id = ?').run(id, companyId);
     logEvent({ companyId, userId: user.id, username: user.username, severity: 'AUDIT', module: 'summary_rules', action: 'delete', details: String(id) });
     ok(res, { rules: listSummaryRules(false, companyId) });
@@ -489,8 +494,8 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data' && method === 'GET') {
-    requireAuth(req, 'USER');
     const companyId = asNumber(url.searchParams.get('companyId') || getSetting('active_company_id'), 'companyId');
+    requirePermission(req, 'coa', 'view', { companyId });
     ok(res, {
       structures: {
         management: reportStructurePayload(companyId, 'MGMT'),
@@ -517,9 +522,9 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data/report-groups' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
     const structureType = normalizeReportStructure(body.structureType || body.structure_type);
     const groupLevel = asNumber(body.groupLevel || body.group_level, 'groupLevel');
     const code = normalizePrefixedCode(required(body.code, 'code'), structureType, groupLevel);
@@ -541,9 +546,9 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data/report-groups' && method === 'DELETE') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'delete', { companyId, companyMode: 'manage' });
     const structureType = normalizeReportStructure(body.structureType || body.structure_type);
     const groupLevel = asNumber(body.groupLevel || body.group_level, 'groupLevel');
     const codes = [...new Set((Array.isArray(body.codes) ? body.codes : []).map((code) => normalizePrefixedCode(code, structureType, groupLevel)))];
@@ -567,9 +572,9 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data/report-codes' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
     const structureType = normalizeReportStructure(body.structureType || body.structure_type);
     const code = normalizePrefixedCode(required(body.code, 'code'), structureType);
     const before = reportCodeAuditRow(companyId, structureType, code);
@@ -590,9 +595,9 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data/report-codes' && method === 'DELETE') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'delete', { companyId, companyMode: 'manage' });
     const structureType = normalizeReportStructure(body.structureType || body.structure_type);
     const codes = [...new Set((Array.isArray(body.codes) ? body.codes : []).map((code) => normalizePrefixedCode(code, structureType)))];
     const beforeRows = codes.map((code) => reportCodeAuditRow(companyId, structureType, code)).filter(Boolean);
@@ -615,9 +620,9 @@ async function handleSetupRoutes({
   }
 
   if (route === '/api/master-data/report-codes/import' && method === 'POST') {
-    const user = requireAuth(req, 'ADMIN');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'import', { companyId, companyMode: 'manage' });
     const result = importReportStructure(companyId, body.structureType || body.structure_type, body, user);
     logEvent({
       companyId,

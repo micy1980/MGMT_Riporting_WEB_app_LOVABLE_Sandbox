@@ -19,6 +19,7 @@
       contextQuery,
       content,
       can,
+      canPermission,
       wildcardMatch,
     } = deps;
 
@@ -306,7 +307,7 @@ function replaceCoaRowInDom(id, row) {
 }
 
 function setCoaRowEditing(rowEl) {
-  if (!can('USER') || !rowEl || rowEl.dataset.mode === 'edit') return;
+  if (!canPermission('coa', 'edit') || !rowEl || rowEl.dataset.mode === 'edit') return;
   const row = coaRowById(rowEl.dataset.coaId);
   if (!row) return;
   freezeTableColumnWidths?.(rowEl.closest('table'));
@@ -454,15 +455,16 @@ async function renderCoa() {
   const selectedColumnSet = new Set(selectedColumns);
   const managementOptions = (state.coaReportMaster.management || []).map((row) => `<option value="${esc(row.code)}">${esc(row.code)} - ${esc(row.name)}</option>`).join('');
   const consOptions = (state.coaReportMaster.cons || []).map((row) => `<option value="${esc(row.code)}">${esc(row.code)} - ${esc(row.name)}</option>`).join('');
+  const coaActions = [
+    canPermission('coa', 'import') ? '<button type="button" data-action="open-coa-import-window">Import</button>' : '',
+    canPermission('coa', 'edit') ? '<button type="button" class="secondary" data-action="open-coa-bulk-edit-window">Tömeges módosítás</button>' : '',
+    canPermission('coa', 'edit') ? '<button type="button" class="secondary" data-action="open-summary-rules-window">Sorszabályok</button>' : '',
+    canPermission('coa', 'view') ? '<button type="button" class="secondary" data-action="open-master-data-window">Törzsadatok</button>' : '',
+  ].filter(Boolean).join('');
   content(`
     <div data-coa-root>
-    ${pageHead('Számlatükör', 'GL számok hozzárendelése Management és Konszi riport struktúrákhoz.', can('USER') ? `
-      <button type="button" data-action="open-coa-import-window">Import</button>
-      <button type="button" class="secondary" data-action="open-coa-bulk-edit-window">Tömeges módosítás</button>
-      <button type="button" class="secondary" data-action="open-summary-rules-window">Sorszabályok</button>
-      <button type="button" class="secondary" data-action="open-master-data-window">Törzsadatok</button>
-    ` : '')}
-    ${can('USER') ? `
+    ${pageHead('Számlatükör', 'GL számok hozzárendelése Management és Konszi riport struktúrákhoz.', coaActions)}
+    ${canPermission('coa', 'edit') || canPermission('coa', 'import') ? `
       <div id="coaMessage" class="success-text"></div>
     ` : ''}
     <section class="panel coa-filter-panel">

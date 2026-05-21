@@ -132,6 +132,23 @@ function visibleCompaniesForUser(user, activeOnly = false) {
   return companies.filter((company) => hasCompanyAccess(user, company.id, 'view'));
 }
 
+function effectivePermissionsForUser(user) {
+  const modules = {};
+  PERMISSION_MODULES.forEach((module) => {
+    modules[module.key] = {};
+    PERMISSION_ACTIONS.forEach((action) => {
+      if (moduleActionAvailable(module.key, action.key)) {
+        modules[module.key][action.key] = hasPermission(user, module.key, action.key);
+      }
+    });
+  });
+  return {
+    actions: PERMISSION_ACTIONS,
+    catalog: PERMISSION_MODULES,
+    modules,
+  };
+}
+
 function permissionUsers() {
   return db.prepare(`
     SELECT
@@ -259,6 +276,7 @@ module.exports = {
   requirePermission,
   requireCompanyAccess,
   visibleCompaniesForUser,
+  effectivePermissionsForUser,
   listPermissionMatrix,
   saveUserPermissions,
 };

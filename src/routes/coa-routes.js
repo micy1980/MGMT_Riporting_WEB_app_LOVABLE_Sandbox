@@ -1,8 +1,8 @@
 const { db } = require('../db');
 const { httpError, ok, parseBody, required, asNumber } = require('../http-utils');
-const { requireAuth, getUserFromRequest } = require('../services/auth-service');
 const { getSetting, activeCompanyId } = require('../services/settings-service');
 const { logEvent, logAuditChanges } = require('../services/log-service');
+const { requirePermission } = require('../services/permission-service');
 const {
   getImportTableFromBody,
   parseJsonField,
@@ -177,8 +177,8 @@ async function handleCoaRoutes({
   route,
 }) {
   if (route === '/api/coa' && method === 'GET') {
-    requireAuth(req);
     const companyId = asNumber(url.searchParams.get('companyId'), 'companyId');
+    requirePermission(req, 'coa', 'view', { companyId });
     const year = asNumber(url.searchParams.get('year') || getSetting('active_year'), 'year');
     const rows = db.prepare(`
       SELECT coa.id, coa.gl_number AS glNumber, coa.gl_name AS glName,
@@ -241,9 +241,9 @@ async function handleCoaRoutes({
   }
 
   if (route === '/api/coa/manual' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
     const glNumber = String(required(body.glNumber || body.gl_number, 'glNumber')).trim();
     const glName = String(required(body.glName || body.gl_name, 'glName')).trim();
     const consAccount = cleanMasterCode(body.consAccount || body.cons_account || body.consReportCode || body.cons_report_code);
@@ -280,9 +280,9 @@ async function handleCoaRoutes({
   }
 
   if (route === '/api/coa/bulk-update' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const companyId = activeCompanyId();
+    const user = requirePermission(req, 'coa', 'edit', { companyId, companyMode: 'manage' });
     const ids = Array.isArray(body.ids) ? body.ids.map((id) => Number(id)).filter(Number.isFinite) : [];
     if (!ids.length) throw httpError(400, 'VALIDATION_ERROR', 'Nincs kijelölt számlatükör sor.');
     const fields = body.fields || {};
@@ -349,8 +349,9 @@ async function handleCoaRoutes({
   }
 
   if (route === '/api/import/preview' && method === 'POST') {
-    requireAuth(req, 'USER');
     const body = await parseBody(req);
+    const companyId = body.companyId ? asNumber(body.companyId, 'companyId') : activeCompanyId();
+    const user = requirePermission(req, 'coa', 'import', { companyId, companyMode: 'manage' });
     const importType = String(body.importType || 'coa').toLowerCase();
     if (importType !== 'coa') throw httpError(400, 'UNSUPPORTED_IMPORT_PREVIEW', 'Ehhez az import típushoz még nincs előnézet.');
     const table = getImportTableFromBody(body);
@@ -363,8 +364,6 @@ async function handleCoaRoutes({
     const validation = validateCoaImportTable({ table, mapping, rowRules, useRuleFallback });
     const stats = validation.stats;
     if (isTruthy(body.logValidation)) {
-      const user = getUserFromRequest(req);
-      const companyId = body.companyId ? asNumber(body.companyId, 'companyId') : null;
       logEvent({
         companyId,
         userId: user?.id || null,
@@ -389,9 +388,9 @@ async function handleCoaRoutes({
   }
 
   if (route === '/api/coa/import' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const companyId = asNumber(body.companyId, 'companyId');
+    const user = requirePermission(req, 'coa', 'import', { companyId, companyMode: 'manage' });
     const table = getImportTableFromBody(body);
     const mapping = parseJsonField(body.columnMapping, {});
     const rowRules = getSummaryRulesFromBody(body);

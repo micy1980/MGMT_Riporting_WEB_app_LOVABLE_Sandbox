@@ -36,6 +36,7 @@
       logType: 'all',
       logScope: 'company',
       permissionUserId: '',
+      permissions: { modules: {} },
       settingsMainTab: localStorage.getItem('mgmSettingsMainTab') || 'general',
       settingsGeneralTab: localStorage.getItem('mgmSettingsGeneralTab') || 'system',
       settingsAccountsTab: localStorage.getItem('mgmSettingsAccountsTab') || 'profile',
@@ -180,6 +181,37 @@
     ],
   };
 
+  const permissionByPage = {
+    dashboard: ['dashboard', 'view'],
+    report: ['report', 'view'],
+    coa: ['coa', 'view'],
+    trialbalance: ['trialbalance', 'view'],
+    gl: ['gl', 'view'],
+    fx: ['fx', 'view'],
+    budget: ['budget', 'view'],
+    companies: ['companies', 'view'],
+    users: ['users', 'view'],
+    sessions: ['sessions', 'view'],
+    backup: ['backup', 'view'],
+    logs: ['logs', 'view'],
+    settings: ['settings', 'view'],
+    permissions: ['permissions', 'view'],
+    license: ['license', 'view'],
+    dataadmin: ['dataadmin', 'view'],
+    profile: null,
+  };
+
+  const permissionByAction = {
+    'open-coa-import-window': ['coa', 'import'],
+    'open-summary-rules-window': ['coa', 'edit'],
+    'open-master-data-window': ['coa', 'view'],
+    'open-validation-rules-window': ['validationRules', 'view'],
+    'open-data-admin-window': ['dataadmin', 'view'],
+    'load-sample-data': ['settings', 'admin'],
+    'export-report': ['report', 'export'],
+    'export-trial-balance': ['trialbalance', 'export'],
+  };
+
   window.MGM_CORE = {
     roleLevel,
     createInitialState,
@@ -187,5 +219,7 @@
     iconByGlyph,
     iconByModule,
     moduleAreaCatalog,
+    permissionByPage,
+    permissionByAction,
   };
 })();

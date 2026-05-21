@@ -1,10 +1,10 @@
 const { db } = require('../db');
 const { ok, parseBody, required, asNumber } = require('../http-utils');
-const { requireAuth } = require('../services/auth-service');
 const { getSetting } = require('../services/settings-service');
 const { logEvent } = require('../services/log-service');
 const { getRowsFromBody, normalizeAmount } = require('../services/import-service');
 const { seedFxRates } = require('../services/fx-service');
+const { requirePermission } = require('../services/permission-service');
 
 function nowIso() {
   return new Date().toISOString();
@@ -18,7 +18,7 @@ async function handleFinanceRoutes({
   route,
 }) {
   if (route === '/api/fx' && method === 'GET') {
-    requireAuth(req);
+    requirePermission(req, 'fx', 'view');
     const year = asNumber(url.searchParams.get('year') || getSetting('active_year'), 'year');
     seedFxRates(year);
     const rows = db.prepare('SELECT * FROM fx_rates WHERE year = ? ORDER BY currency, month').all(year);
@@ -27,7 +27,7 @@ async function handleFinanceRoutes({
   }
 
   if (route === '/api/fx' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
+    const user = requirePermission(req, 'fx', 'edit');
     const body = await parseBody(req);
     db.prepare(`
       INSERT INTO fx_rates (year, month, currency, average_rate, month_end_rate, manual, updated_at)
@@ -51,8 +51,8 @@ async function handleFinanceRoutes({
   }
 
   if (route === '/api/budget' && method === 'GET') {
-    requireAuth(req);
     const companyId = asNumber(url.searchParams.get('companyId'), 'companyId');
+    requirePermission(req, 'budget', 'view', { companyId });
     const year = asNumber(url.searchParams.get('year') || getSetting('active_year'), 'year');
     const scenario = String(url.searchParams.get('scenario') || 'BUD').toUpperCase();
     const rows = db.prepare(`
@@ -67,9 +67,9 @@ async function handleFinanceRoutes({
   }
 
   if (route === '/api/budget/import' && method === 'POST') {
-    const user = requireAuth(req, 'USER');
     const body = await parseBody(req);
     const companyId = asNumber(body.companyId, 'companyId');
+    const user = requirePermission(req, 'budget', 'import', { companyId, companyMode: 'manage' });
     const year = asNumber(body.year, 'year');
     const scenario = String(body.scenario || 'BUD').toUpperCase() === 'FCST' ? 'FCST' : 'BUD';
     const rows = getRowsFromBody(body);

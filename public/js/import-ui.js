@@ -14,6 +14,7 @@
       setWindowMessage,
       setScopedMessage,
       pageWindowId,
+      canPermission,
     } = deps;
 
 function validationResultHtml(stats = {}) {
@@ -291,7 +292,7 @@ function renderCoaMappingWindow(preview, selectedTemplateId = '', overrides = {}
       <section>
         <div class="split-head">
           <h3 class="subhead">Sorszabályok</h3>
-          <button type="button" class="secondary" data-action="open-summary-rules-window">Szabályok kezelése</button>
+          ${canPermission('coa', 'edit') ? '<button type="button" class="secondary" data-action="open-summary-rules-window">Szabályok kezelése</button>' : ''}
         </div>
         <p class="muted">A kijelölt szabályok VAGY logikával működnek.</p>
         <div class="rule-list">${renderRuleCheckboxes(selectedRuleIds)}</div>
@@ -632,7 +633,9 @@ async function openGlMappingWindow(templateId = '') {
 function renderGlImportDetail(data) {
   const session = data.session;
   const rows = data.rows || [];
-  const canActivate = session.status === 'READY' || session.status === 'GL_DELETED';
+  const canValidate = canPermission('gl', 'validate');
+  const canEdit = canPermission('gl', 'edit');
+  const canActivate = canPermission('gl', 'activate') && (session.status === 'READY' || session.status === 'GL_DELETED');
   const activateLabel = session.status === 'GL_DELETED' ? 'Újraaktiválás' : 'Aktiválás';
   const companyCode = session.companyCode || state.companies.find((c) => c.id === Number(session.company_id))?.code || '';
   const unresolvedSoftCount = rows.filter((row) => (row.softErrors || []).length && !row.softOk).length;
@@ -649,11 +652,11 @@ function renderGlImportDetail(data) {
     </div>
     ${renderGlLifecycle(session)}
     <div class="actions" style="justify-content:flex-start;margin:8px 0">
-      <button type="button" data-action="validate-gl-import-session" data-session-id="${session.id}">Validáció frissítése</button>
+      ${canValidate ? `<button type="button" data-action="validate-gl-import-session" data-session-id="${session.id}">Validáció frissítése</button>` : ''}
       <button type="button" class="secondary" data-action="open-gl-validation-list" data-session-id="${session.id}">Validációs lista</button>
-      <button type="button" class="secondary" data-action="soft-ok-gl-session" data-session-id="${session.id}" ${unresolvedSoftCount ? '' : 'disabled'}>Minden soft hiba OK</button>
-      <button type="button" data-action="activate-gl-import" data-session-id="${session.id}" data-company-code="${esc(companyCode)}" data-reactivate="${session.status === 'GL_DELETED' ? 'true' : 'false'}" ${canActivate ? '' : 'disabled'}>${activateLabel}</button>
-      <button type="button" class="secondary" data-action="refresh-gl-names" data-session-id="${session.id}" data-company-code="${esc(companyCode)}">Megnevezések frissítése számlatükörből</button>
+      ${canValidate ? `<button type="button" class="secondary" data-action="soft-ok-gl-session" data-session-id="${session.id}" ${unresolvedSoftCount ? '' : 'disabled'}>Minden soft hiba OK</button>` : ''}
+      ${canPermission('gl', 'activate') ? `<button type="button" data-action="activate-gl-import" data-session-id="${session.id}" data-company-code="${esc(companyCode)}" data-reactivate="${session.status === 'GL_DELETED' ? 'true' : 'false'}" ${canActivate ? '' : 'disabled'}>${activateLabel}</button>` : ''}
+      ${canEdit ? `<button type="button" class="secondary" data-action="refresh-gl-names" data-session-id="${session.id}" data-company-code="${esc(companyCode)}">Megnevezések frissítése számlatükörből</button>` : ''}
     </div>
     ${table([
       { label: 'Sor', key: 'source_row_no', num: true },
@@ -673,9 +676,9 @@ function renderGlImportDetail(data) {
       } },
       { label: '', key: 'id', render: (r) => {
         const actions = [];
-        if ((r.softErrors || []).length && !r.softOk) actions.push(`<button type="button" class="secondary slim" data-action="soft-ok-gl-row" data-row-id="${r.id}" data-session-id="${session.id}">Hiba OK</button>`);
-        if ((r.softErrors || []).some((code) => code === 'NAME_MISMATCH' || code === 'MISSING_NAME') && r.coa_gl_name) actions.push(`<button type="button" class="secondary slim" data-action="refresh-gl-row-name" data-row-id="${r.id}" data-session-id="${session.id}">Név frissítése</button>`);
-        if ((r.businessErrors || []).includes('UNKNOWN_GL')) actions.push(`<button type="button" class="secondary slim" data-action="open-missing-gl-window" data-session-id="${session.id}" data-gl-number="${esc(r.gl_number)}" data-gl-name="${esc(r.imported_gl_name)}">GL felvétele</button>`);
+        if (canValidate && (r.softErrors || []).length && !r.softOk) actions.push(`<button type="button" class="secondary slim" data-action="soft-ok-gl-row" data-row-id="${r.id}" data-session-id="${session.id}">Hiba OK</button>`);
+        if (canEdit && (r.softErrors || []).some((code) => code === 'NAME_MISMATCH' || code === 'MISSING_NAME') && r.coa_gl_name) actions.push(`<button type="button" class="secondary slim" data-action="refresh-gl-row-name" data-row-id="${r.id}" data-session-id="${session.id}">Név frissítése</button>`);
+        if (canPermission('coa', 'edit') && (r.businessErrors || []).includes('UNKNOWN_GL')) actions.push(`<button type="button" class="secondary slim" data-action="open-missing-gl-window" data-session-id="${session.id}" data-gl-number="${esc(r.gl_number)}" data-gl-name="${esc(r.imported_gl_name)}">GL felvétele</button>`);
         return actions.join(' ');
       } },
     ], rows, 'Nincs import részletsor.')}
@@ -709,6 +712,8 @@ function openMissingGlWindow({ sessionId, glNumber, glName }) {
 async function openSummaryRulesWindow() {
   const data = await api('/api/summary-rules');
   state.summaryRules = data.rules || [];
+  const canEditRules = canPermission('coa', 'edit');
+  const canDeleteRules = canPermission('coa', 'delete');
   const columns = state.coaImportPreview?.columns || [];
   const columnInput = columns.length
     ? `<select name="column">${selectOptions(columns, 'TIPUS')}</select>`
@@ -716,6 +721,7 @@ async function openSummaryRulesWindow() {
   openAppWindow('summaryRulesWindow', 'Sorszabályok', `
     <section class="panel flat-panel">
       <h3 class="subhead">Új / módosított szabály</h3>
+      ${canEditRules ? `
       <form data-form="summary-rule-save" class="form-row compact">
         <label>Név <input name="name" placeholder="pl. TIPUS = C összesítő sor" required></label>
         <label>Típus
@@ -729,6 +735,7 @@ async function openSummaryRulesWindow() {
         <label class="checkline"><input type="checkbox" name="active" checked> Aktív</label>
         <button type="submit">Mentés</button>
       </form>
+      ` : '<div class="notice">A sorszabályok csak olvashatók.</div>'}
       <div data-window-message class="error-text"></div>
     </section>
     <div class="summary-rules-table-wrap" style="margin-top:10px">
@@ -739,7 +746,7 @@ async function openSummaryRulesWindow() {
         { label: 'Feltétel', key: 'operator' },
         { label: 'Érték', key: 'matchValue' },
         { label: 'Aktív', key: 'active', render: (r) => r.active ? 'Igen' : 'Nem' },
-        { label: '', key: 'id', render: (r) => `<button type="button" class="secondary" data-action="delete-summary-rule" data-id="${r.id}">Törlés</button>` },
+        ...(canDeleteRules ? [{ label: '', key: 'id', render: (r) => `<button type="button" class="secondary" data-action="delete-summary-rule" data-id="${r.id}">Törlés</button>` }] : []),
       ], state.summaryRules, 'Még nincs szabály.')}
     </div>
   `, { width: 1040, height: 620, preserve: true });

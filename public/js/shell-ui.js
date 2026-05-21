@@ -12,6 +12,9 @@
       iconPath,
       esc,
       can,
+      canPermission,
+      permissionByPage,
+      permissionByAction,
       openAppWindow,
       openDataAdminWindow,
       refreshWindowStatusbars,
@@ -42,6 +45,42 @@ function isModuleHomePage(page = state.page) {
   return Boolean(moduleIdFromPage(page));
 }
 
+function hasOwn(map, key) {
+  return Object.prototype.hasOwnProperty.call(map || {}, key);
+}
+
+function canPage(page) {
+  if (!hasOwn(permissionByPage, page)) return true;
+  const permission = permissionByPage[page];
+  if (!permission) return true;
+  return canPermission(permission[0], permission[1]);
+}
+
+function canActionItem(action) {
+  if (!hasOwn(permissionByAction, action)) return true;
+  const permission = permissionByAction[action];
+  if (!permission) return true;
+  return canPermission(permission[0], permission[1]);
+}
+
+function navItemVisible(item) {
+  const [page, _label, minRole] = item;
+  if (hasOwn(permissionByPage, page)) return canPage(page);
+  return !minRole || can(minRole);
+}
+
+function ribbonButtonVisible(button) {
+  if (button.page && hasOwn(permissionByPage, button.page)) return canPage(button.page);
+  if (button.action && hasOwn(permissionByAction, button.action)) return canActionItem(button.action);
+  return !button.minRole || can(button.minRole);
+}
+
+function moduleAreaItemVisible(item) {
+  if (item.page && hasOwn(permissionByPage, item.page)) return canPage(item.page);
+  if (item.action && hasOwn(permissionByAction, item.action)) return canActionItem(item.action);
+  return !item.minRole || can(item.minRole);
+}
+
 function currentPageLabel() {
   const moduleId = moduleIdFromPage();
   if (moduleId) return visibleModules().find((module) => module.id === moduleId)?.label || 'Modul';
@@ -55,7 +94,7 @@ function currentPageLabel() {
 function visibleModules() {
   return navModules.map((module) => ({
     ...module,
-    items: module.items.filter((item) => can(item[2])),
+    items: module.items.filter(navItemVisible),
   })).filter((module) => module.items.length);
 }
 
@@ -189,7 +228,7 @@ function visibleRibbonTabs(definition = pageRibbonDefinition()) {
       groups: tab.groups
         .map((group) => ({
           ...group,
-          buttons: group.buttons.filter((button) => !button.minRole || can(button.minRole)),
+          buttons: group.buttons.filter(ribbonButtonVisible),
         }))
         .filter((group) => group.buttons.length),
     }))
@@ -262,6 +301,7 @@ async function bootstrap() {
   state.user = data.user;
   state.companies = data.companies;
   state.settings = data.settings;
+  state.permissions = data.permissions || { modules: {} };
   window.MGM_TIME_SETTINGS = data.timeSettings || data.settings?.timeSettings || {};
   state.license = data.license;
   applyUiTheme();
@@ -282,9 +322,10 @@ function renderSidebarNavigation() {
 
 function renderShell() {
   const modules = visibleModules();
-  state.activeModule = 'home';
-  state.page = 'dashboard';
-  history.replaceState(null, '', '#dashboard');
+  const firstModule = modules[0] || null;
+  state.activeModule = canPage('dashboard') ? 'home' : (firstModule?.id || 'account');
+  state.page = canPage('dashboard') ? 'dashboard' : moduleHomePage(state.activeModule);
+  history.replaceState(null, '', `#${state.page}`);
   const activeModule = activeNavModule();
 
   app.innerHTML = `
@@ -406,6 +447,10 @@ function refreshChrome() {
 }
 
 async function openPageWindow(page, optionsOverride = {}) {
+  if (!canPage(page)) {
+    content(`<div class="notice bad">Nincs jogosultságod ehhez a funkcióhoz.</div>`);
+    return;
+  }
   if (page === 'dashboard') {
     state.page = 'dashboard';
     state.activeModule = 'home';
@@ -498,7 +543,7 @@ async function renderModuleArea() {
   const groups = (moduleAreaCatalog[activeModule?.id] || [])
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.minRole || can(item.minRole)),
+      items: group.items.filter(moduleAreaItemVisible),
     }))
     .filter((group) => group.items.length);
   content(`

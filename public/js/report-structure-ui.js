@@ -6,6 +6,7 @@
       esc,
       fmt,
       can,
+      canPermission,
       selectOptions,
       resizableTh,
       applyColumnOrder,
@@ -66,6 +67,18 @@ function checkboxSlot(content = '') {
   return `<span class="checkbox-slot ${content ? '' : 'empty'}">${content}</span>`;
 }
 
+function canEditMasterData() {
+  return canPermission('coa', 'edit');
+}
+
+function canDeleteMasterData() {
+  return canPermission('coa', 'delete');
+}
+
+function canImportMasterData() {
+  return canPermission('coa', 'import');
+}
+
 const reportGroupColumnDefs = [
   { key: 'select', label: '', width: 42 },
   { key: 'code', label: 'Kód', width: 180 },
@@ -87,9 +100,9 @@ function renderReportGroupTableRow(def, level, row = {}, mode = 'view') {
   const active = isNew ? true : reportGroupActive(row);
   const code = isNew ? prefix : (row.code || prefix);
   const usageCount = Number(row.usageCount || 0);
-  if (isNew && !can('ADMIN')) return '';
+  if (isNew && !canEditMasterData()) return '';
   const cells = {
-    select: isNew ? checkboxSlot('') : checkboxSlot(`<input type="checkbox" data-report-group-delete-select value="${esc(row.code || '')}" ${usageCount > 0 || !can('ADMIN') ? 'disabled' : ''}>`),
+    select: isNew ? checkboxSlot('') : checkboxSlot(`<input type="checkbox" data-report-group-delete-select value="${esc(row.code || '')}" ${usageCount > 0 || !canDeleteMasterData() ? 'disabled' : ''}>`),
     code: isNew
       ? `<input data-report-group-field="code" data-code-prefix="${esc(prefix)}" value="${esc(code)}" placeholder="${esc(prefix)}">`
       : esc(row.code || ''),
@@ -99,7 +112,7 @@ function renderReportGroupTableRow(def, level, row = {}, mode = 'view') {
     usage: isNew ? '' : reportGroupUsageBadge(row),
     active: isNew
       ? `<input type="checkbox" data-report-group-field="active" ${active ? 'checked' : ''}>`
-      : `<input type="checkbox" data-report-group-active ${active ? 'checked' : ''} ${can('ADMIN') ? '' : 'disabled'}>`,
+      : `<input type="checkbox" data-report-group-active ${active ? 'checked' : ''} ${canEditMasterData() ? '' : 'disabled'}>`,
   };
   return `
     <tr data-report-group-row data-mode="${isNew ? 'new' : 'view'}" data-structure-type="${esc(def.type)}" data-group-level="${level}" data-prefix="${esc(prefix)}" data-code="${esc(row.code || '')}" data-name="${esc(row.name || '')}" data-active="${active ? '1' : '0'}" data-usage-count="${usageCount}">
@@ -117,7 +130,7 @@ function renderReportGroupBlock(def, data, level) {
         <h3 class="subhead">Csoport${level}</h3>
         <div class="actions">
           <button type="button" class="secondary slim" data-action="download-report-group-template" data-structure-type="${esc(def.type)}" data-group-level="${level}">Template</button>
-          ${can('ADMIN') ? `<button type="button" class="danger slim" data-action="delete-report-groups" data-structure-type="${esc(def.type)}" data-group-level="${level}">Kijelölt törlése</button>` : ''}
+          ${canDeleteMasterData() ? `<button type="button" class="danger slim" data-action="delete-report-groups" data-structure-type="${esc(def.type)}" data-group-level="${level}">Kijelölt törlése</button>` : ''}
         </div>
       </div>
       <div class="table-wrap report-group-grid-wrap">
@@ -175,7 +188,7 @@ function focusReportGroupMissingField(row) {
 }
 
 function setReportGroupRowEditing(row) {
-  if (!can('ADMIN') || row.dataset.mode !== 'view') return;
+  if (!canEditMasterData() || row.dataset.mode !== 'view') return;
   freezeTableColumnWidths?.(row.closest('table'));
   const prefix = row.dataset.prefix || '';
   const code = row.dataset.code || prefix;
@@ -342,7 +355,7 @@ function removeReportCodeGroupOptions(structureType, groupLevel, codes = []) {
 }
 
 async function saveReportGroupRow(row, options = {}) {
-  if (!can('ADMIN') || !row || row.dataset.saving === '1') return false;
+  if (!canEditMasterData() || !row || row.dataset.saving === '1') return false;
   if (!reportGroupRowReady(row)) {
     if (!options.silentIncomplete) focusReportGroupMissingField(row);
     return false;
@@ -495,10 +508,10 @@ function reportCodeRowData(row = {}, data = {}) {
 }
 
 function reportCodeViewCell(def, data, row, column, isNew = false) {
-  if (column.key === 'select') return isNew ? checkboxSlot('') : checkboxSlot(`<input type="checkbox" data-report-code-delete-select value="${esc(row.code || '')}" ${row.usageCount > 0 || !can('ADMIN') ? 'disabled' : ''}>`);
+  if (column.key === 'select') return isNew ? checkboxSlot('') : checkboxSlot(`<input type="checkbox" data-report-code-delete-select value="${esc(row.code || '')}" ${row.usageCount > 0 || !canDeleteMasterData() ? 'disabled' : ''}>`);
   if (column.key === 'active') return isNew
     ? `<input type="checkbox" data-report-code-field="active" checked>`
-    : `<input type="checkbox" data-report-code-active ${row.active ? 'checked' : ''} ${can('ADMIN') ? '' : 'disabled'}>`;
+    : `<input type="checkbox" data-report-code-active ${row.active ? 'checked' : ''} ${canEditMasterData() ? '' : 'disabled'}>`;
   if (column.key === 'usage') return isNew ? '' : reportCodeUsageBadge(row);
   if (column.key === 'code') return isNew
     ? `<input data-report-code-field="code" data-code-prefix="${esc(def.reportPrefix || '')}" value="${esc(def.reportPrefix || '')}" placeholder="${esc(def.reportPrefix || '')}">`
@@ -546,7 +559,7 @@ function reportCodeCellClass(column) {
 function renderReportCodeGridRow(def, data, row = {}, mode = 'view') {
   const columns = visibleReportCodeColumns(def.type);
   const isNew = mode === 'new';
-  if (isNew && !can('ADMIN')) return '';
+  if (isNew && !canEditMasterData()) return '';
   const normalized = isNew ? { active: true, group1Required: true, group2Required: true, group3Required: false } : reportCodeRowData(row, data);
   return `
     <tr data-report-code-row data-mode="${isNew ? 'new' : 'view'}" data-structure-type="${esc(def.type)}" data-prefix="${esc(def.reportPrefix || '')}" data-code="${esc(normalized.code || '')}" data-name="${esc(normalized.name || '')}" data-statement-type="${esc(normalized.statementType || '')}" data-group1-code="${esc(normalized.group1Code || '')}" data-group1-name="${esc(normalized.group1Name || '')}" data-group1-required="${normalized.group1Required ? '1' : '0'}" data-group2-code="${esc(normalized.group2Code || '')}" data-group2-name="${esc(normalized.group2Name || '')}" data-group2-required="${normalized.group2Required ? '1' : '0'}" data-group3-code="${esc(normalized.group3Code || '')}" data-group3-name="${esc(normalized.group3Name || '')}" data-group3-required="${normalized.group3Required ? '1' : '0'}" data-active="${normalized.active ? '1' : '0'}" data-usage-count="${Number(normalized.usageCount || 0)}">
@@ -575,7 +588,7 @@ function renderReportCodeBlock(def, data) {
       <div class="report-grid-toolbar">
         <strong>Riport kódok</strong>
         <div class="actions">
-          ${can('ADMIN') ? `<button type="button" class="danger slim" data-action="delete-report-codes" data-structure-type="${esc(def.type)}">Kijelölt törlése</button>` : ''}
+          ${canDeleteMasterData() ? `<button type="button" class="danger slim" data-action="delete-report-codes" data-structure-type="${esc(def.type)}">Kijelölt törlése</button>` : ''}
           <details class="column-chooser">
             <summary>Oszlopok</summary>
             <div class="column-chooser-panel" data-column-family="report-code" data-structure-type="${esc(def.type)}">
@@ -787,7 +800,7 @@ function removeReportStructureCodeCache(type, codes = []) {
 }
 
 function setReportCodeRowEditing(row) {
-  if (!can('ADMIN') || row?.dataset.mode !== 'view') return;
+  if (!canEditMasterData() || row?.dataset.mode !== 'view') return;
   freezeTableColumnWidths?.(row.closest('table'));
   const def = structureDef(row.dataset.structureType);
   const data = reportStructureDataForType(def.type);
@@ -834,7 +847,7 @@ function updateCoaReportMasterFromCode(payload) {
 }
 
 async function saveReportCodeRow(row, options = {}) {
-  if (!can('ADMIN') || !row || row.dataset.saving === '1') return false;
+  if (!canEditMasterData() || !row || row.dataset.saving === '1') return false;
   if (!reportCodeRowReady(row)) {
     const windowId = row.closest('.mgm-window')?.id;
     if (windowId && (!options.silentIncomplete || reportCodeRowHasDraft(row))) setWindowMessage(windowId, reportCodeIncompleteMessage(row));
@@ -898,7 +911,7 @@ function renderReportStructureWindow(def, data) {
         <strong>${esc(def.title)}</strong>
         <div class="actions">
           <button type="button" class="secondary" data-action="download-report-structure-template" data-structure-type="${esc(def.type)}">Template</button>
-          ${can('ADMIN') ? `<button type="button" class="secondary" data-action="open-report-structure-import" data-structure-type="${esc(def.type)}">Import</button>` : ''}
+          ${canImportMasterData() ? `<button type="button" class="secondary" data-action="open-report-structure-import" data-structure-type="${esc(def.type)}">Import</button>` : ''}
           <button type="button" class="secondary" data-action="open-report-group" data-structure-type="${esc(def.type)}" data-group-level="1">Csoport1</button>
           <button type="button" class="secondary" data-action="open-report-group" data-structure-type="${esc(def.type)}" data-group-level="2">Csoport2</button>
           <button type="button" class="secondary" data-action="open-report-group" data-structure-type="${esc(def.type)}" data-group-level="3">Csoport3</button>

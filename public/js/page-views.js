@@ -13,6 +13,7 @@
       colGroup,
       fixedTableStyle,
       can,
+      canPermission,
       pageHead,
       contextQuery,
       content,
@@ -148,12 +149,15 @@ function currencyOptions(selected) {
 async function companiesBody() {
   const data = await api('/api/companies');
   const rows = data.companies || [];
+  const canEditCompanies = canPermission('companies', 'edit');
+  const canDeleteCompanies = canPermission('companies', 'delete');
+  const companyEditAttr = canEditCompanies ? '' : 'disabled';
   const headers = [
-    { label: 'Kód', key: 'code', width: 150, render: (row) => `<input form="companyForm${row.id}" name="code" value="${esc(row.code)}" required>` },
-    { label: 'Név', key: 'name', width: 260, render: (row) => `<input form="companyForm${row.id}" name="name" value="${esc(row.name)}" required>` },
-    { label: 'Év kezdete', key: 'fiscalYearStart', width: 120, num: true, render: (row) => `<input form="companyForm${row.id}" name="fiscalYearStart" type="number" min="1" max="12" value="${esc(row.fiscalYearStart || 1)}">` },
-    { label: 'Alapdeviza', key: 'baseCurrency', width: 150, render: (row) => `<select form="companyForm${row.id}" name="baseCurrency">${currencyOptions(row.baseCurrency)}</select>` },
-    { label: 'Aktív', key: 'active', width: 70, className: 'center checkbox-cell', render: (row) => `<input form="companyForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''}>` },
+    { label: 'Kód', key: 'code', width: 150, render: (row) => `<input form="companyForm${row.id}" name="code" value="${esc(row.code)}" required ${companyEditAttr}>` },
+    { label: 'Név', key: 'name', width: 260, render: (row) => `<input form="companyForm${row.id}" name="name" value="${esc(row.name)}" required ${companyEditAttr}>` },
+    { label: 'Év kezdete', key: 'fiscalYearStart', width: 120, num: true, render: (row) => `<input form="companyForm${row.id}" name="fiscalYearStart" type="number" min="1" max="12" value="${esc(row.fiscalYearStart || 1)}" ${companyEditAttr}>` },
+    { label: 'Alapdeviza', key: 'baseCurrency', width: 150, render: (row) => `<select form="companyForm${row.id}" name="baseCurrency" ${companyEditAttr}>${currencyOptions(row.baseCurrency)}</select>` },
+    { label: 'Aktív', key: 'active', width: 70, className: 'center checkbox-cell', render: (row) => `<input form="companyForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''} ${companyEditAttr}>` },
     {
       label: 'Művelet',
       key: 'actions',
@@ -162,19 +166,22 @@ async function companiesBody() {
         <form id="companyForm${row.id}" data-form="company-update" data-company-id="${row.id}" class="button-row compact-actions company-row-actions">
           <input type="hidden" name="logoFileName" value="${esc(row.logoFileName || '')}">
           <input type="hidden" name="logoData" value="${esc(row.logoData || '')}">
+          ${canEditCompanies ? `
           <label class="file-button secondary slim">
             Logo
             <input type="file" accept="image/png,image/jpeg,image/svg+xml" data-company-logo-file data-company-form="companyForm${row.id}">
           </label>
           <span class="muted company-logo-name" data-company-logo-name>${esc(row.logoFileName || '')}</span>
           <button type="submit" class="secondary slim">Mentés</button>
-          ${can('SA') ? `<button type="button" class="danger slim" data-action="delete-company" data-company-id="${row.id}" data-company-code="${esc(row.code)}" data-company-name="${esc(row.name)}">Cég törlése</button>` : ''}
+          ` : ''}
+          ${canDeleteCompanies ? `<button type="button" class="danger slim" data-action="delete-company" data-company-id="${row.id}" data-company-code="${esc(row.code)}" data-company-name="${esc(row.name)}">Cég törlése</button>` : ''}
         </form>
       `,
     },
   ];
   return `
     ${settingsHero('Vállalatok', 'Rendszerben lévő vállalatok és aktív riport környezet kezelése.')}
+    ${canEditCompanies ? `
     <section class="panel">
       <h2>Új vállalat</h2>
       <form data-form="company-create" class="form-row compact company-create-form">
@@ -188,6 +195,7 @@ async function companiesBody() {
       </form>
       <div id="companyMessage" class="error-text"></div>
     </section>
+    ` : ''}
     <section class="panel settings-data-panel">
       <h2>Vállalatok</h2>
       ${table(headers, rows, 'Nincs vállalat.', { scope: 'companies', reorder: true, className: 'stable-edit-table companies-table' })}
@@ -198,16 +206,19 @@ async function companiesBody() {
 async function usersBody({ lockedOnly = false } = {}) {
   const data = await api('/api/users');
   const users = lockedOnly ? data.users.filter((row) => row.locked) : data.users;
+  const canEditUsers = canPermission('users', 'edit');
+  const canAdminSessions = canPermission('sessions', 'admin');
+  const userEditAttr = canEditUsers ? '' : 'disabled';
   const roleOptions = (selected) => ['VIEWER', 'USER', 'ADMIN', 'SA']
     .map((role) => `<option value="${role}" ${role === selected ? 'selected' : ''}>${role}</option>`)
     .join('');
   const headers = [
     { label: 'User', key: 'username', width: 140, render: (row) => esc(row.username) },
-    { label: 'Név', key: 'displayName', width: 240, render: (row) => `<input form="userForm${row.id}" name="displayName" value="${esc(row.displayName)}" required>` },
-    { label: 'Email', key: 'email', width: 240, render: (row) => `<input form="userForm${row.id}" name="email" type="email" value="${esc(row.email)}">` },
-    { label: 'Role', key: 'role', width: 120, render: (row) => `<select form="userForm${row.id}" name="role">${roleOptions(row.role)}</select>` },
-    { label: 'Aktív', key: 'active', width: 80, className: 'center checkbox-cell', render: (row) => `<input form="userForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''}>` },
-    { label: 'Jelszócsere', key: 'mustChangePassword', width: 115, className: 'center checkbox-cell', render: (row) => `<input form="userForm${row.id}" name="mustChangePassword" type="checkbox" value="1" ${row.mustChangePassword ? 'checked' : ''}>` },
+    { label: 'Név', key: 'displayName', width: 240, render: (row) => `<input form="userForm${row.id}" name="displayName" value="${esc(row.displayName)}" required ${userEditAttr}>` },
+    { label: 'Email', key: 'email', width: 240, render: (row) => `<input form="userForm${row.id}" name="email" type="email" value="${esc(row.email)}" ${userEditAttr}>` },
+    { label: 'Role', key: 'role', width: 120, render: (row) => `<select form="userForm${row.id}" name="role" ${userEditAttr}>${roleOptions(row.role)}</select>` },
+    { label: 'Aktív', key: 'active', width: 80, className: 'center checkbox-cell', render: (row) => `<input form="userForm${row.id}" name="active" type="checkbox" value="1" ${row.active ? 'checked' : ''} ${userEditAttr}>` },
+    { label: 'Jelszócsere', key: 'mustChangePassword', width: 115, className: 'center checkbox-cell', render: (row) => `<input form="userForm${row.id}" name="mustChangePassword" type="checkbox" value="1" ${row.mustChangePassword ? 'checked' : ''} ${userEditAttr}>` },
     { label: 'Hibás login', key: 'failedAttempts', width: 115, num: true, render: (row) => fmt(row.failedAttempts || 0) },
     { label: 'Zárolás', key: 'locked', width: 160, render: (row) => row.locked ? `<span class="pill warn">Zárolt</span><br><small>${esc(isoDate(row.lockedUntil))}</small>` : '<span class="pill ok">OK</span>' },
     { label: 'Utolsó login', key: 'lastLoginAt', width: 170, render: (row) => esc(isoDate(row.lastLoginAt)) },
@@ -217,17 +228,17 @@ async function usersBody({ lockedOnly = false } = {}) {
       width: 420,
       render: (row) => `
         <form id="userForm${row.id}" data-form="user-update" data-user-id="${row.id}" class="button-row compact-actions user-row-actions">
-          <button type="submit" class="secondary slim">Mentés</button>
-          <button type="button" class="secondary slim" data-action="unlock-user" data-user-id="${row.id}">Feloldás</button>
-          <button type="button" class="secondary slim" data-action="reset-user-password" data-user-id="${row.id}" data-username="${esc(row.username)}">Jelszó reset</button>
-          <button type="button" class="danger slim" data-action="revoke-user-sessions" data-user-id="${row.id}" data-username="${esc(row.username)}">Session zárás</button>
+          ${canEditUsers ? '<button type="submit" class="secondary slim">Mentés</button>' : ''}
+          ${canEditUsers ? `<button type="button" class="secondary slim" data-action="unlock-user" data-user-id="${row.id}">Feloldás</button>` : ''}
+          ${canEditUsers ? `<button type="button" class="secondary slim" data-action="reset-user-password" data-user-id="${row.id}" data-username="${esc(row.username)}">Jelszó reset</button>` : ''}
+          ${canAdminSessions ? `<button type="button" class="danger slim" data-action="revoke-user-sessions" data-user-id="${row.id}" data-username="${esc(row.username)}">Session zárás</button>` : ''}
         </form>
       `,
     },
   ];
   return `
     ${settingsHero(lockedOnly ? 'Zárolt fiókok' : 'Felhasználók', lockedOnly ? 'Aktív zárolások feloldása és ellenőrzése.' : 'Felhasználók, szerepkörök és hozzáférések kezelése.')}
-    ${!lockedOnly ? `
+    ${!lockedOnly && canEditUsers ? `
       <section class="panel">
         <h2>Új felhasználó</h2>
         <form data-form="user-create" class="form-row compact">
@@ -254,6 +265,7 @@ async function usersBody({ lockedOnly = false } = {}) {
 async function sessionsBody() {
   const data = await api('/api/admin/sessions');
   const cleanup = data.cleanup || {};
+  const canAdminSessions = canPermission('sessions', 'admin');
   const headers = [
     { label: 'User', key: 'username', width: 140, render: (row) => `${esc(row.username)} ${row.current ? '<span class="pill ok">ez</span>' : ''}` },
     { label: 'Név', key: 'displayName', width: 190 },
@@ -264,7 +276,7 @@ async function sessionsBody() {
     { label: 'Lejárat', key: 'expiresAt', width: 160, render: (row) => esc(isoDate(row.expiresAt)) },
     { label: 'IP', key: 'ipAddress', width: 130 },
     { label: 'Böngésző', key: 'userAgentShort', width: 260, render: (row) => `<span title="${esc(row.userAgent || '')}">${esc(row.userAgentShort || '')}</span>` },
-    { label: 'Művelet', key: 'actions', width: 115, render: (row) => `<button type="button" class="danger slim" data-action="revoke-session" data-session-id="${encodeURIComponent(row.id)}" ${row.current ? 'disabled' : ''}>Kiléptetés</button>` },
+    ...(canAdminSessions ? [{ label: 'Művelet', key: 'actions', width: 115, render: (row) => `<button type="button" class="danger slim" data-action="revoke-session" data-session-id="${encodeURIComponent(row.id)}" ${row.current ? 'disabled' : ''}>Kiléptetés</button>` }] : []),
   ];
   return `
     ${settingsHero('Aktív sessionök', 'Jelenlegi aktív belépések és admin kiléptetés.')}
@@ -345,13 +357,13 @@ async function renderDashboard() {
       <div class="metric warn"><span>GL sor / COA sor</span><strong>${fmt(data.kpis.glCount)} / ${fmt(data.kpis.coaCount)}</strong></div>
     </div>
     <div class="grid two" style="margin-top:14px">
-      ${can('ADMIN') ? `
+      ${canPermission('settings', 'admin') || canPermission('dataadmin', 'view') ? `
         <section class="panel">
           <h2>Mintaadat betöltés</h2>
           <p class="muted">Valószerű magyar COA, 12 havi ACT/PY főkönyv, valamint BUD/FCST tervadatok az aktív évre.</p>
           <div class="actions" style="justify-content:flex-start;margin-top:10px">
-            <button data-action="load-sample-data">Mintaadat betöltése</button>
-            ${can('SA') ? '<button class="secondary" data-action="open-data-admin-window">Adatkarbantartás</button>' : ''}
+            ${canPermission('settings', 'admin') ? '<button data-action="load-sample-data">Mintaadat betöltése</button>' : ''}
+            ${canPermission('dataadmin', 'view') ? '<button class="secondary" data-action="open-data-admin-window">Adatkarbantartás</button>' : ''}
           </div>
           <div id="sampleMessage" class="success-text"></div>
         </section>
@@ -423,10 +435,12 @@ async function renderGlImport() {
   content(`
     <div data-gl-import-root>
     ${pageHead('GL Import', 'Havi ACT főkönyvi kivonat betöltése aktiválás előtti ellenőrzéssel.')}
+    ${canPermission('gl', 'import') ? `
     <section class="panel">
       <h2>Import</h2>
       ${renderGlUploadPanel()}
     </section>
+    ` : ''}
     <section class="panel" style="margin-top:14px">
       <h2>Import előzmények</h2>
       <div class="form-row compact">
@@ -470,7 +484,7 @@ async function renderFx() {
   const data = await api(`/api/fx?year=${state.settings.activeYear}`);
   content(`
     ${pageHead('Árfolyamok', 'Havi átlag és hóvégi árfolyamok. Az MNB letöltés későbbi fázisban kapcsolható rá.', periodActions({ month: false }))}
-    ${can('USER') ? `
+    ${canPermission('fx', 'edit') ? `
       <section class="panel">
         <h2>Manuális árfolyam</h2>
         <form data-form="fx-save" class="form-row compact">
@@ -500,6 +514,7 @@ async function renderBudget() {
   const data = await api(`/api/budget?companyId=${state.settings.activeCompanyId}&year=${state.settings.activeYear}&scenario=BUD`);
   content(`
     ${pageHead('Budget / Forecast', 'Terv és előrejelzés adatok importálása GL szinten.', periodActions({ month: false }))}
+    ${canPermission('budget', 'import') ? `
     <section class="panel">
       <h2>Import</h2>
       <form data-form="budget-import" class="grid">
@@ -518,6 +533,7 @@ async function renderBudget() {
         <div id="budgetMessage" class="error-text"></div>
       </form>
     </section>
+    ` : ''}
     <div style="margin-top:14px">
       ${table([
         { label: 'Hó', key: 'month', num: true },
@@ -546,6 +562,10 @@ async function renderBackup() {
   const data = await api('/api/backups');
   const settings = data.settings || {};
   const rows = data.rows || [];
+  const canEditBackup = canPermission('backup', 'edit');
+  const canRestoreBackup = canPermission('backup', 'restore');
+  const canDeleteBackup = canPermission('backup', 'delete');
+  const canExportBackup = canPermission('backup', 'export');
   const scheduleType = settings.scheduleType || 'daily';
   const scheduleTypeLabel = {
     once: 'Egyszer',
@@ -589,8 +609,9 @@ async function renderBackup() {
       : '';
   content(`
     ${pageHead('Backup', 'SQLite adatbázis biztonsági mentése.', `
-      <button data-action="create-backup">Backup készítése</button>
+      ${canEditBackup ? '<button data-action="create-backup">Backup készítése</button>' : ''}
     `)}
+    ${canEditBackup ? `
     <form data-form="backup-settings-save" class="backup-settings-form">
       <section class="panel backup-panel">
         <h2>Mentés beállítások</h2>
@@ -663,7 +684,8 @@ async function renderBackup() {
         <button type="submit">Beállítások mentése</button>
       </div>
     </form>
-    ${can('SA') ? `
+    ` : ''}
+    ${canRestoreBackup ? `
     <section class="panel backup-panel">
       <h2>Kézi restore fájlból</h2>
       <div class="backup-restore-row">
@@ -681,9 +703,11 @@ async function renderBackup() {
         { label: 'Méret', key: 'size', num: true, render: (r) => `${fmt(r.size / 1024, 1)} KB` },
         { label: 'Dátum', key: 'createdAt', render: (r) => esc(isoDate(r.createdAt)) },
         { label: 'Állapot', key: 'valid', render: (r) => r.missing ? '<span class="pill bad">Hiányzik</span>' : (r.valid ? '<span class="pill ok">OK</span>' : '<span class="pill bad">Hibás</span>') },
-        { label: '', key: 'download', render: (r) => `<button type="button" class="secondary slim" data-action="download-backup" data-backup-name="${esc(r.name)}" ${r.valid && !r.missing ? '' : 'disabled'}>Letöltés</button>` },
-        ...(can('SA') ? [
+        ...(canExportBackup ? [{ label: '', key: 'download', render: (r) => `<button type="button" class="secondary slim" data-action="download-backup" data-backup-name="${esc(r.name)}" ${r.valid && !r.missing ? '' : 'disabled'}>Letöltés</button>` }] : []),
+        ...(canRestoreBackup ? [
           { label: '', key: 'name', render: (r) => `<button type="button" class="danger slim" data-action="restore-backup" data-backup-name="${esc(r.name)}" ${r.valid && !r.missing ? '' : 'disabled'}>Restore</button>` },
+        ] : []),
+        ...(canDeleteBackup ? [
           { label: '', key: 'delete', render: (r) => `<button type="button" class="danger slim" data-action="delete-backup" data-backup-name="${esc(r.name)}">Törlés</button>` },
         ] : []),
       ], rows)}
@@ -803,7 +827,7 @@ async function renderLogs() {
   ];
   const data = await api(`/api/logs?type=${encodeURIComponent(state.logType)}&scope=${encodeURIComponent(state.logScope)}&companyId=${encodeURIComponent(state.settings.activeCompanyId)}`);
   state.logScope = data.scope || 'company';
-  const deleteToolbar = can('SA') ? `
+  const deleteToolbar = canPermission('logs', 'delete') ? `
     <div class="toolbar danger-toolbar">
       <button type="button" class="danger" data-action="delete-visible-logs">Látható naplók törlése</button>
     </div>
@@ -825,7 +849,7 @@ async function renderLogs() {
     { label: 'Modul', key: 'module', width: 140 },
     { label: 'Művelet', key: 'action', width: 170 },
     { label: 'Részlet', key: 'details', width: 520 },
-    ...(can('SA') ? [{ label: '', key: 'id', width: 90, render: (r) => `<button type="button" class="danger slim" data-action="delete-log-entry" data-log-id="${r.id}">Törlés</button>` }] : []),
+    ...(canPermission('logs', 'delete') ? [{ label: '', key: 'id', width: 90, render: (r) => `<button type="button" class="danger slim" data-action="delete-log-entry" data-log-id="${r.id}">Törlés</button>` }] : []),
   ];
   window.__logTableHeaders = logTableHeaders;
   content(`
@@ -873,8 +897,9 @@ async function renderPermissions() {
   const modules = data.modules || [];
   const actions = data.actions || [];
   const selectedUser = users.find((user) => Number(user.id) === Number(data.selectedUserId)) || users[0] || {};
-  const readOnly = selectedUser.role === 'SA' || Number(selectedUser.id) === Number(state.user?.id);
-  const canGrantElevated = can('SA') && !readOnly;
+  const canManagePermissionMatrix = can('SA') && canPermission('permissions', 'edit');
+  const readOnly = selectedUser.role === 'SA' || Number(selectedUser.id) === Number(state.user?.id) || !canManagePermissionMatrix;
+  const canGrantElevated = canManagePermissionMatrix && !readOnly;
   const companyRowsSaved = (data.companyPermissions || []).length > 0;
   const companyMap = permissionMap(data.companyPermissions || [], (row) => String(row.companyId));
   const moduleMap = permissionMap(data.modulePermissions || [], (row) => `${row.moduleKey}:${row.actionKey}`);
@@ -941,7 +966,9 @@ async function renderPermissions() {
   ];
   const note = selectedUser.role === 'SA'
     ? '<div class="notice warn">Az SA felhasználó teljes jogosultságú, a mátrix nem szűkíti.</div>'
-    : (Number(selectedUser.id) === Number(state.user?.id) ? '<div class="notice warn">A saját jogosultsági mátrixod nem módosítható.</div>' : '');
+    : (Number(selectedUser.id) === Number(state.user?.id)
+      ? '<div class="notice warn">A saját jogosultsági mátrixod nem módosítható.</div>'
+      : (!canManagePermissionMatrix ? '<div class="notice warn">A jogosultsági mátrix szerkesztését csak SA végezheti.</div>' : ''));
   content(`
     ${pageHead('Jogosultságok', 'Felhasználói modul- és cégjogok.')}
     <section class="panel permissions-panel">
@@ -1001,7 +1028,7 @@ async function renderSettings() {
             <div>
               <p><strong>${esc(activeCompany ? `${activeCompany.code} - ${activeCompany.name}` : 'Nincs aktív vállalat')}</strong></p>
               <p class="muted">A vállalati logó és cégadatok a Vállalatok ablakban módosíthatók.</p>
-              <button type="button" class="secondary" data-page="companies">Vállalatok megnyitása</button>
+              ${canPermission('companies', 'view') ? '<button type="button" class="secondary" data-page="companies">Vállalatok megnyitása</button>' : ''}
             </div>
           </div>
         </div>
@@ -1243,7 +1270,7 @@ async function renderLicense() {
         <div id="licenseActivateMessage" class="error-text"></div>
       </section>
     </div>
-    ${can('SA') ? `
+    ${canPermission('license', 'admin') ? `
       <section class="panel" style="margin-top:14px">
         <h2>Licensz generálás</h2>
         <form data-form="license-generate" class="form-row">
